@@ -80,8 +80,24 @@
       </button>
     </div>
 
-    <!-- Right: Data Controls (Export / Import / Reset) -->
+    <!-- Right: Theme Toggle + Data Controls (Export / Import / Reset) -->
     <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btn-theme-toggle"
+              type="button"
+              title="Toggle Light / Dark Mode"
+              aria-label="Toggle Light or Dark Mode"
+              class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
+        <!-- Sun icon (shown in dark mode to switch to light) -->
+        <svg id="icon-theme-sun" class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+        </svg>
+        <!-- Moon icon (shown in light mode to switch to dark) -->
+        <svg id="icon-theme-moon" class="hidden w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+        </svg>
+        <span id="theme-toggle-label" class="hidden sm:inline">Light</span>
+      </button>
+
       <button id="btn-export-data"
               type="button"
               title="Export all questions, drafts & gradebook as JSON"
@@ -148,6 +164,12 @@
         </svg>
         <span id="btn-ai-generate-label">Generate New Question</span>
       </button>
+
+      <span id="ai-mode-badge"
+            title="Question generator source (click the gear icon to configure an AI API endpoint)"
+            class="px-2 py-1 rounded text-[11px] font-medium bg-slate-800 text-slate-300 border border-slate-700">
+        Offline Bank
+      </span>
 
       <button id="btn-ai-settings"
               type="button"

@@ -688,7 +688,8 @@
     gradebook: [], // [{ id, studentName, classNo, questionId, questionTitle, score, passed, total, timestamp, code, results }]
     lastStudent: { name: '', classNo: '' },
     aiConfig: { endpoint: '', apiKey: '', model: '' },
-    editorFontSize: 14
+    editorFontSize: 14,
+    theme: 'dark' // 'dark' | 'light'
   });
 
   let state = loadState();
@@ -760,6 +761,11 @@
     studentView: document.getElementById('student-mode-view'),
     teacherView: document.getElementById('teacher-mode-view'),
 
+    btnThemeToggle: document.getElementById('btn-theme-toggle'),
+    iconThemeSun: document.getElementById('icon-theme-sun'),
+    iconThemeMoon: document.getElementById('icon-theme-moon'),
+    themeToggleLabel: document.getElementById('theme-toggle-label'),
+
     btnExportData: document.getElementById('btn-export-data'),
     inputImportFile: document.getElementById('input-import-file'),
     btnResetAll: document.getElementById('btn-reset-all'),
@@ -767,6 +773,7 @@
     aiTopicSelect: document.getElementById('ai-topic-select'),
     btnAiGenerate: document.getElementById('btn-ai-generate'),
     btnAiGenerateLabel: document.getElementById('btn-ai-generate-label'),
+    aiModeBadge: document.getElementById('ai-mode-badge'),
     btnAiSettings: document.getElementById('btn-ai-settings'),
 
     // Student Mode
@@ -1173,7 +1180,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       monacoEditor = monaco.editor.create(el.monacoContainer, {
         value: initialCode,
         language: 'python',
-        theme: 'vs-dark',
+        theme: state.theme === 'light' ? 'vs' : 'vs-dark',
         fontSize: state.editorFontSize || 14,
         lineNumbers: 'on',
         autoIndent: 'full',
@@ -2714,8 +2721,49 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   }
 
   // --------------------------------------------------------------------------
-  // 12. ROLE SWITCHING, EXPORT / IMPORT / RESET ALL DATA
+  // 12. THEME TOGGLE, ROLE SWITCHING, EXPORT / IMPORT / RESET ALL DATA
   // --------------------------------------------------------------------------
+  function applyTheme(theme) {
+    const mode = theme === 'light' ? 'light' : 'dark';
+    state.theme = mode;
+    const root = document.documentElement;
+    if (mode === 'light') {
+      root.classList.remove('dark');
+      root.classList.add('light');
+      el.iconThemeSun?.classList.add('hidden');
+      el.iconThemeMoon?.classList.remove('hidden');
+      if (el.themeToggleLabel) el.themeToggleLabel.textContent = 'Dark';
+    } else {
+      root.classList.remove('light');
+      root.classList.add('dark');
+      el.iconThemeSun?.classList.remove('hidden');
+      el.iconThemeMoon?.classList.add('hidden');
+      if (el.themeToggleLabel) el.themeToggleLabel.textContent = 'Light';
+    }
+    if (monacoReady && typeof monaco !== 'undefined') {
+      monaco.editor.setTheme(mode === 'light' ? 'vs' : 'vs-dark');
+    }
+  }
+
+  function toggleTheme() {
+    applyTheme(state.theme === 'light' ? 'dark' : 'light');
+    saveState();
+  }
+
+  function updateAiModeBadge() {
+    if (!el.aiModeBadge) return;
+    const isLive = Boolean(state.aiConfig?.endpoint && state.aiConfig.endpoint.trim());
+    if (isLive) {
+      el.aiModeBadge.textContent = 'Live AI';
+      el.aiModeBadge.className =
+        'px-2 py-1 rounded text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+    } else {
+      el.aiModeBadge.textContent = 'Offline Bank';
+      el.aiModeBadge.className =
+        'px-2 py-1 rounded text-[11px] font-medium bg-slate-800 text-slate-300 border border-slate-700';
+    }
+  }
+
   function switchRole(role) {
     state.role = role;
     saveState();
@@ -2889,9 +2937,10 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   function bindEvents() {
     el.btnRetryPyodide.addEventListener('click', initPyodideRuntime);
 
-    // Role switching
+    // Role & Theme switching
     el.btnRoleStudent.addEventListener('click', () => switchRole('student'));
     el.btnRoleTeacher.addEventListener('click', () => switchRole('teacher'));
+    el.btnThemeToggle.addEventListener('click', toggleTheme);
 
     // Data controls
     el.btnExportData.addEventListener('click', exportAllData);
@@ -2911,6 +2960,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     el.btnClearAiSettings.addEventListener('click', () => {
       state.aiConfig = { endpoint: '', apiKey: '', model: '' };
       saveState();
+      updateAiModeBadge();
       el.modalAiSettings.classList.add('hidden');
       showToast('Reverted to built-in offline mock generator.', 'info');
     });
@@ -2922,6 +2972,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         model: el.aiModelName.value.trim()
       };
       saveState();
+      updateAiModeBadge();
       el.modalAiSettings.classList.add('hidden');
       showToast(
         state.aiConfig.endpoint
@@ -3064,6 +3115,8 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   // 15. BOOTSTRAP APPLICATION
   // --------------------------------------------------------------------------
   function bootstrap() {
+    applyTheme(state.theme || 'dark');
+    updateAiModeBadge();
     bindEvents();
     initSplitResizers();
     initMonacoEditor();
