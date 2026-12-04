@@ -1,0 +1,152 @@
+/* ==========================================================================
+   HKDSE ICT Core D – Python Practice Platform
+   Custom IDE & Responsive Styles (complements Tailwind CSS CDN)
+   ========================================================================== */
+
+:root {
+  --bg-app: #0f172a;
+  --bg-panel: #111827;
+  --bg-elevated: #1e293b;
+  --border-subtle: #334155;
+  --accent: #38bdf8;
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: #0b1120;
+  color: #e2e8f0;
+  -webkit-font-smoothing: antialiased;
+}
+
+code, pre, textarea.code-font, .font-mono {
+  font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, Monaco, monospace;
+}
+
+/* Custom thin dark scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #0f172a;
+}
+::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+/* Split-pane resizers (desktop) */
+.resizer-vertical {
+  width: 6px;
+  cursor: col-resize;
+  background: #1e293b;
+  transition: background-color 0.15s ease;
+  position: relative;
+  flex-shrink: 0;
+}
+.resizer-vertical:hover,
+.resizer-vertical.active {
+  background: #0ea5e9;
+}
+.resizer-vertical::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 2px;
+  height: 32px;
+  border-radius: 2px;
+  background: #64748b;
+}
+
+.resizer-horizontal {
+  height: 6px;
+  cursor: row-resize;
+  background: #1e293b;
+  transition: background-color 0.15s ease;
+  position: relative;
+  flex-shrink: 0;
+}
+.resizer-horizontal:hover,
+.resizer-horizontal.active {
+  background: #0ea5e9;
+}
+.resizer-horizontal::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  height: 2px;
+  width: 32px;
+  border-radius: 2px;
+  background: #64748b;
+}
+
+/* Monaco host ensures clean sizing */
+#monaco-editor-container {
+  width: 100%;
+  height: 100%;
+  min-height: 220px;
+}
+
+/* Console terminal styling */
+.console-output-pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  tab-size: 4;
+}
+
+/* Subtle pulse animation for loading status */
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+.pulse-dot {
+  animation: pulseDot 1.4s ease-in-out infinite;
+}
+
+/* Toast animations */
+@keyframes slideInToast {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.toast-enter {
+  animation: slideInToast 0.2s ease-out forwards;
+}
+
+/* Responsive adjustments for tablets & smaller screens */
+@media (max-width: 1023px) {
+  .student-workspace {
+    height: auto !important;
+    overflow-y: auto !important;
+  }
+  #left-pane,
+  #right-pane {
+    width: 100% !important;
+    flex: none !important;
+  }
+  #editor-pane {
+    height: 380px !important;
+  }
+  #console-pane {
+    height: 360px !important;
+  }
+  .resizer-vertical,
+  .resizer-horizontal {
+    display: none !important;
+  }
+}

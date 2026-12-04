@@ -1,0 +1,3080 @@
+/* ==========================================================================
+   HKDSE ICT Core D – Python Practice Platform
+   Pure Vanilla JS + Pyodide + Monaco Editor + localStorage
+   ========================================================================== */
+
+(() => {
+  'use strict';
+
+  // --------------------------------------------------------------------------
+  // 1. CONSTANTS, STORAGE KEYS & ALLOWED TOPICS
+  // --------------------------------------------------------------------------
+  const STORAGE_KEY = 'hkdse_ict_core_d_platform_v1';
+  const PYODIDE_INDEX_URL = 'https://cdn.jsdelivr.net/pyodide/v0.29.3/full/';
+  const MONACO_BASE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.58.0/min';
+  const ALLOWED_TOPICS = ['1D Lists', 'For Loops', 'While Loops', 'Combined'];
+
+  // --------------------------------------------------------------------------
+  // 2. BUILT-IN STARTER QUESTIONS (Strictly HKDSE ICT Compulsory Part D)
+  // --------------------------------------------------------------------------
+  function getStarterQuestions() {
+    return [
+      {
+        id: 'starter-1-list-stats',
+        title: 'SBA Mark Analyser (List Statistics)',
+        topic: '1D Lists',
+        status: 'Published',
+        isStarter: true,
+        description:
+          'A Hong Kong S5 ICT teacher wants to analyse students\' School-Based Assessment (SBA) marks (integers from 0 to 100) for a class.\n\n' +
+          'Write a Python program that reads n (the number of students, where n >= 1), followed by n integer marks (one per line) into a 1D list.\n\n' +
+          'Traverse the list using a loop and calculate:\n' +
+          '1. The highest mark (Max)\n' +
+          '2. The lowest mark (Min)\n' +
+          '3. The class average mark (Average), formatted to 2 decimal places\n' +
+          '4. The number of students who passed (Pass, mark >= 50)',
+        input_spec:
+          'Line 1: An integer n (1 <= n <= 50), the number of marks.\n' +
+          'Next n lines: Each line contains one integer mark (0 <= mark <= 100).\n' +
+          'Note: Use input() without prompt strings.',
+        output_spec:
+          'Print exactly 4 lines in the following format:\n' +
+          'Max: <highest_mark>\n' +
+          'Min: <lowest_mark>\n' +
+          'Average: <average_to_2_dp>\n' +
+          'Pass: <pass_count>',
+        sample_input: '5\n78\n45\n92\n50\n65',
+        sample_output: 'Max: 92\nMin: 45\nAverage: 66.00\nPass: 4',
+        starter_code:
+          '# HKDSE ICT Core D - SBA Mark Analyser\n' +
+          '# Read the number of students\n' +
+          'n = int(input())\n\n' +
+          '# Read n marks into a 1D list\n' +
+          'marks = []\n' +
+          'for i in range(n):\n' +
+          '    m = int(input())\n' +
+          '    marks.append(m)\n\n' +
+          '# TODO: Initialize highest, lowest, total, and pass_count\n' +
+          '# Traverse the list with a for loop and update the statistics\n\n\n' +
+          '# Print the results in the required format:\n' +
+          '# print("Max:", highest)\n' +
+          '# print("Min:", lowest)\n' +
+          '# print(f"Average: {average:.2f}")\n' +
+          '# print("Pass:", pass_count)\n',
+        solution_code:
+          '# HKDSE ICT Core D - SBA Mark Analyser (Model Solution)\n' +
+          'n = int(input())\n\n' +
+          'marks = []\n' +
+          'for i in range(n):\n' +
+          '    marks.append(int(input()))\n\n' +
+          'highest = marks[0]\n' +
+          'lowest = marks[0]\n' +
+          'total = 0\n' +
+          'pass_count = 0\n\n' +
+          'for m in marks:\n' +
+          '    if m > highest:\n' +
+          '        highest = m\n' +
+          '    if m < lowest:\n' +
+          '        lowest = m\n' +
+          '    total += m\n' +
+          '    if m >= 50:\n' +
+          '        pass_count += 1\n\n' +
+          'average = total / n\n' +
+          'print("Max:", highest)\n' +
+          'print("Min:", lowest)\n' +
+          'print(f"Average: {average:.2f}")\n' +
+          'print("Pass:", pass_count)\n',
+        test_cases: [
+          {
+            input: '5\n78\n45\n92\n50\n65',
+            expected_output: 'Max: 92\nMin: 45\nAverage: 66.00\nPass: 4',
+            is_hidden: false
+          },
+          {
+            input: '3\n12\n49\n30',
+            expected_output: 'Max: 49\nMin: 12\nAverage: 30.33\nPass: 0',
+            is_hidden: false
+          },
+          {
+            input: '1\n88',
+            expected_output: 'Max: 88\nMin: 88\nAverage: 88.00\nPass: 1',
+            is_hidden: false
+          },
+          {
+            input: '4\n0\n100\n50\n49',
+            expected_output: 'Max: 100\nMin: 0\nAverage: 49.75\nPass: 2',
+            is_hidden: true
+          },
+          {
+            input: '6\n75\n75\n75\n75\n75\n75',
+            expected_output: 'Max: 75\nMin: 75\nAverage: 75.00\nPass: 6',
+            is_hidden: true
+          }
+        ]
+      },
+      {
+        id: 'starter-2-linear-search',
+        title: 'School Library Book Code Search',
+        topic: 'For Loops',
+        status: 'Published',
+        isStarter: true,
+        description:
+          'At Bauhinia Secondary School, the library stores book shelf codes (e.g. ICT01, ENG12) in a 1D list in order of arrival.\n\n' +
+          'Write a Python program using linear search to:\n' +
+          '1. Read n (1 <= n <= 50) and n book code strings into a list.\n' +
+          '2. Read a target book code.\n' +
+          '3. Search the list from start to end using a for loop to find:\n' +
+          '   - The 1-based position of the FIRST occurrence of target\n' +
+          '   - The total number of copies matching target',
+        input_spec:
+          'Line 1: An integer n (1 <= n <= 50).\n' +
+          'Next n lines: One book code string per line.\n' +
+          'Last line: The target book code string.\n' +
+          'Note: Use input().strip() without prompt strings.',
+        output_spec:
+          'If target is found at least once:\n' +
+          'Found at position: <1-based_index>\n' +
+          'Count: <occurrences>\n\n' +
+          'If target is not found:\n' +
+          'Not found\n' +
+          'Count: 0',
+        sample_input: '6\nICT01\nMATH05\nICT01\nENG08\nICT01\nBIO03\nICT01',
+        sample_output: 'Found at position: 1\nCount: 3',
+        starter_code:
+          '# HKDSE ICT Core D - School Library Book Code Search\n' +
+          'n = int(input())\n\n' +
+          'books = []\n' +
+          'for i in range(n):\n' +
+          '    books.append(input().strip())\n\n' +
+          'target = input().strip()\n\n' +
+          '# TODO: Perform a linear search using a for loop\n' +
+          '# Track first_pos (e.g. -1 if not found) and count (0 initially)\n\n\n' +
+          '# TODO: Print the result according to the output specification\n',
+        solution_code:
+          '# HKDSE ICT Core D - School Library Book Code Search (Model Solution)\n' +
+          'n = int(input())\n\n' +
+          'books = []\n' +
+          'for i in range(n):\n' +
+          '    books.append(input().strip())\n\n' +
+          'target = input().strip()\n\n' +
+          'first_pos = -1\n' +
+          'count = 0\n\n' +
+          'for i in range(n):\n' +
+          '    if books[i] == target:\n' +
+          '        if first_pos == -1:\n' +
+          '            first_pos = i + 1\n' +
+          '        count += 1\n\n' +
+          'if first_pos != -1:\n' +
+          '    print("Found at position:", first_pos)\n' +
+          'else:\n' +
+          '    print("Not found")\n' +
+          'print("Count:", count)\n',
+        test_cases: [
+          {
+            input: '6\nICT01\nMATH05\nICT01\nENG08\nICT01\nBIO03\nICT01',
+            expected_output: 'Found at position: 1\nCount: 3',
+            is_hidden: false
+          },
+          {
+            input: '4\nPHY01\nCHEM02\nICT09\nGEO04\nICT09',
+            expected_output: 'Found at position: 3\nCount: 1',
+            is_hidden: false
+          },
+          {
+            input: '3\nA1\nB2\nC3\nD4',
+            expected_output: 'Not found\nCount: 0',
+            is_hidden: false
+          },
+          {
+            input: '5\nX1\nX2\nX3\nX4\nX5\nX5',
+            expected_output: 'Found at position: 5\nCount: 1',
+            is_hidden: true
+          },
+          {
+            input: '1\nLIB99\nLIB99',
+            expected_output: 'Found at position: 1\nCount: 1',
+            is_hidden: true
+          }
+        ]
+      },
+      {
+        id: 'starter-3-while-sentinel',
+        title: 'Tuck Shop Smart Card Top-Up Validator',
+        topic: 'While Loops',
+        status: 'Published',
+        isStarter: true,
+        description:
+          'At a Hong Kong secondary school tuck shop, students can top up their smart card balance. Each valid top-up amount must be an integer between $10 and $500 inclusive.\n\n' +
+          'A cashier enters top-up amounts one by one and enters -1 (the sentinel value) to end the session.\n\n' +
+          'Write a Python program using a sentinel-controlled while loop:\n' +
+          '- Stop immediately when -1 is entered (do not count -1 as valid or invalid).\n' +
+          '- If 10 <= amount <= 500, add it to total and increment valid_count.\n' +
+          '- Otherwise, print "Invalid amount" and increment invalid_count.\n' +
+          '- After -1 is read, print the summary.',
+        input_spec:
+          'Multiple lines, each containing one integer.\n' +
+          'The sequence always ends with -1 on its own line.\n' +
+          'Note: Use input() without prompt strings.',
+        output_spec:
+          'Print "Invalid amount" on a new line each time an invalid amount is entered.\n' +
+          'After -1 is read, print 3 summary lines:\n' +
+          'Valid transactions: <valid_count>\n' +
+          'Invalid attempts: <invalid_count>\n' +
+          'Total amount: <total>',
+        sample_input: '50\n5\n100\n600\n20\n-1',
+        sample_output: 'Invalid amount\nInvalid amount\nValid transactions: 3\nInvalid attempts: 2\nTotal amount: 170',
+        starter_code:
+          '# HKDSE ICT Core D - Tuck Shop Smart Card Top-Up Validator\n' +
+          'valid_count = 0\n' +
+          'invalid_count = 0\n' +
+          'total = 0\n\n' +
+          'amount = int(input())\n\n' +
+          '# TODO: Complete the sentinel-controlled while loop\n' +
+          'while amount != -1:\n' +
+          '    # Check if 10 <= amount <= 500\n' +
+          '    \n' +
+          '    # Read the next amount before the next iteration\n' +
+          '    amount = int(input())\n\n' +
+          'print("Valid transactions:", valid_count)\n' +
+          'print("Invalid attempts:", invalid_count)\n' +
+          'print("Total amount:", total)\n',
+        solution_code:
+          '# HKDSE ICT Core D - Tuck Shop Smart Card Top-Up Validator (Model Solution)\n' +
+          'valid_count = 0\n' +
+          'invalid_count = 0\n' +
+          'total = 0\n\n' +
+          'amount = int(input())\n\n' +
+          'while amount != -1:\n' +
+          '    if 10 <= amount <= 500:\n' +
+          '        valid_count += 1\n' +
+          '        total += amount\n' +
+          '    else:\n' +
+          '        print("Invalid amount")\n' +
+          '        invalid_count += 1\n' +
+          '    amount = int(input())\n\n' +
+          'print("Valid transactions:", valid_count)\n' +
+          'print("Invalid attempts:", invalid_count)\n' +
+          'print("Total amount:", total)\n',
+        test_cases: [
+          {
+            input: '50\n5\n100\n600\n20\n-1',
+            expected_output: 'Invalid amount\nInvalid amount\nValid transactions: 3\nInvalid attempts: 2\nTotal amount: 170',
+            is_hidden: false
+          },
+          {
+            input: '-1',
+            expected_output: 'Valid transactions: 0\nInvalid attempts: 0\nTotal amount: 0',
+            is_hidden: false
+          },
+          {
+            input: '10\n500\n9\n501\n0\n-5\n-1',
+            expected_output: 'Invalid amount\nInvalid amount\nInvalid amount\nInvalid amount\nValid transactions: 2\nInvalid attempts: 4\nTotal amount: 510',
+            is_hidden: false
+          },
+          {
+            input: '100\n200\n300\n-1',
+            expected_output: 'Valid transactions: 3\nInvalid attempts: 0\nTotal amount: 600',
+            is_hidden: true
+          },
+          {
+            input: '-10\n0\n999\n-1',
+            expected_output: 'Invalid amount\nInvalid amount\nInvalid amount\nValid transactions: 0\nInvalid attempts: 3\nTotal amount: 0',
+            is_hidden: true
+          }
+        ]
+      }
+    ];
+  }
+
+  // --------------------------------------------------------------------------
+  // 3. BUILT-IN OFFLINE AI QUESTION BANK (MOCK GENERATOR)
+  //    Strictly adheres to HKDSE ICT Core D & the required JSON schema.
+  // --------------------------------------------------------------------------
+  const MOCK_AI_QUESTION_BANK = [
+    {
+      title: 'MTR Station Daily Passenger Counter',
+      topic: '1D Lists',
+      description:
+        'An MTR station records the number of passengers entering Gate A for n consecutive days in a 1D list.\n\n' +
+        'Write a Python program to read n (n >= 1) and the n integer passenger counts, then calculate:\n' +
+        '1. Total passengers across all days\n' +
+        '2. Average daily passengers (rounded to 1 decimal place)\n' +
+        '3. How many days had passenger counts strictly greater than the average',
+      input_spec:
+        'Line 1: Integer n (1 <= n <= 31).\n' +
+        'Next n lines: One non-negative integer per line.',
+      output_spec:
+        'Total: <total>\nAverage: <avg_1_dp>\nAbove average days: <count>',
+      sample_input: '4\n1200\n1500\n900\n1600',
+      sample_output: 'Total: 5200\nAverage: 1300.0\nAbove average days: 2',
+      starter_code:
+        '# MTR Station Daily Passenger Counter\n' +
+        'n = int(input())\n' +
+        'counts = []\n' +
+        'for i in range(n):\n' +
+        '    counts.append(int(input()))\n\n' +
+        '# TODO: Compute total, average, and days strictly above average\n',
+      solution_code:
+        '# MTR Station Daily Passenger Counter (Model Solution)\n' +
+        'n = int(input())\n' +
+        'counts = []\n' +
+        'total = 0\n' +
+        'for i in range(n):\n' +
+        '    c = int(input())\n' +
+        '    counts.append(c)\n' +
+        '    total += c\n\n' +
+        'avg = total / n\n' +
+        'above = 0\n' +
+        'for c in counts:\n' +
+        '    if c > avg:\n' +
+        '        above += 1\n\n' +
+        'print("Total:", total)\n' +
+        'print(f"Average: {avg:.1f}")\n' +
+        'print("Above average days:", above)\n',
+      test_cases: [
+        { input: '4\n1200\n1500\n900\n1600', expected_output: 'Total: 5200\nAverage: 1300.0\nAbove average days: 2', is_hidden: false },
+        { input: '3\n500\n500\n500', expected_output: 'Total: 1500\nAverage: 500.0\nAbove average days: 0', is_hidden: false },
+        { input: '1\n850', expected_output: 'Total: 850\nAverage: 850.0\nAbove average days: 0', is_hidden: false },
+        { input: '5\n100\n200\n300\n400\n505', expected_output: 'Total: 1505\nAverage: 301.0\nAbove average days: 2', is_hidden: true }
+      ]
+    },
+    {
+      title: 'Class Height Range & Tall Squad',
+      topic: '1D Lists',
+      description:
+        'A PE teacher at a Hong Kong secondary school records the heights (in cm) of n students in a 1D list.\n\n' +
+        'Write a program to find the tallest height, shortest height, height range (tallest - shortest), and the number of students who are at least 170 cm tall.',
+      input_spec:
+        'Line 1: Integer n (1 <= n <= 40).\n' +
+        'Next n lines: Integer heights in cm.',
+      output_spec:
+        'Tallest: <max>\nShortest: <min>\nRange: <max - min>\n170cm or above: <count>',
+      sample_input: '5\n162\n175\n158\n170\n168',
+      sample_output: 'Tallest: 175\nShortest: 158\nRange: 17\n170cm or above: 2',
+      starter_code:
+        '# Class Height Range & Tall Squad\n' +
+        'n = int(input())\n' +
+        'heights = []\n' +
+        'for i in range(n):\n' +
+        '    heights.append(int(input()))\n\n' +
+        '# TODO: Traverse heights list without built-in shortcuts if practicing logic\n',
+      solution_code:
+        '# Class Height Range & Tall Squad (Model Solution)\n' +
+        'n = int(input())\n' +
+        'heights = []\n' +
+        'for i in range(n):\n' +
+        '    heights.append(int(input()))\n\n' +
+        'tallest = heights[0]\n' +
+        'shortest = heights[0]\n' +
+        'tall_count = 0\n' +
+        'for h in heights:\n' +
+        '    if h > tallest:\n' +
+        '        tallest = h\n' +
+        '    if h < shortest:\n' +
+        '        shortest = h\n' +
+        '    if h >= 170:\n' +
+        '        tall_count += 1\n\n' +
+        'print("Tallest:", tallest)\n' +
+        'print("Shortest:", shortest)\n' +
+        'print("Range:", tallest - shortest)\n' +
+        'print("170cm or above:", tall_count)\n',
+      test_cases: [
+        { input: '5\n162\n175\n158\n170\n168', expected_output: 'Tallest: 175\nShortest: 158\nRange: 17\n170cm or above: 2', is_hidden: false },
+        { input: '2\n180\n180', expected_output: 'Tallest: 180\nShortest: 180\nRange: 0\n170cm or above: 2', is_hidden: false },
+        { input: '3\n150\n160\n169', expected_output: 'Tallest: 169\nShortest: 150\nRange: 19\n170cm or above: 0', is_hidden: true },
+        { input: '1\n170', expected_output: 'Tallest: 170\nShortest: 170\nRange: 0\n170cm or above: 1', is_hidden: true }
+      ]
+    },
+    {
+      title: 'School Portal Password Strength Checker',
+      topic: 'For Loops',
+      description:
+        'The school IT team wants to check if a student\'s new eClass password is strong.\n\n' +
+        'Read a password string (no spaces). Use a for loop to count how many uppercase letters (A-Z), lowercase letters (a-z), and digits (0-9) it contains.\n\n' +
+        'A password is "Strong" if its length is at least 8 AND it contains at least 1 uppercase letter, at least 1 lowercase letter, and at least 1 digit. Otherwise, it is "Weak".',
+      input_spec: 'A single line containing a password string.',
+      output_spec:
+        'Upper: <upper_count>\nLower: <lower_count>\nDigits: <digit_count>\nStatus: <Strong or Weak>',
+      sample_input: 'Hkdse2026',
+      sample_output: 'Upper: 1\nLower: 4\nDigits: 4\nStatus: Strong',
+      starter_code:
+        '# School Portal Password Strength Checker\n' +
+        'pw = input().strip()\n' +
+        'upper = 0\n' +
+        'lower = 0\n' +
+        'digits = 0\n\n' +
+        '# TODO: Loop over each character in pw using a for loop\n' +
+        'for ch in pw:\n' +
+        '    pass\n\n' +
+        '# TODO: Print counts and Status: Strong or Weak\n',
+      solution_code:
+        '# School Portal Password Strength Checker (Model Solution)\n' +
+        'pw = input().strip()\n' +
+        'upper = 0\n' +
+        'lower = 0\n' +
+        'digits = 0\n\n' +
+        'for ch in pw:\n' +
+        '    if "A" <= ch <= "Z":\n' +
+        '        upper += 1\n' +
+        '    elif "a" <= ch <= "z":\n' +
+        '        lower += 1\n' +
+        '    elif "0" <= ch <= "9":\n' +
+        '        digits += 1\n\n' +
+        'print("Upper:", upper)\n' +
+        'print("Lower:", lower)\n' +
+        'print("Digits:", digits)\n' +
+        'if len(pw) >= 8 and upper >= 1 and lower >= 1 and digits >= 1:\n' +
+        '    print("Status: Strong")\n' +
+        'else:\n' +
+        '    print("Status: Weak")\n',
+      test_cases: [
+        { input: 'Hkdse2026', expected_output: 'Upper: 1\nLower: 4\nDigits: 4\nStatus: Strong', is_hidden: false },
+        { input: 'Ab12345', expected_output: 'Upper: 1\nLower: 1\nDigits: 5\nStatus: Weak', is_hidden: false },
+        { input: 'ictcore2026', expected_output: 'Upper: 0\nLower: 7\nDigits: 4\nStatus: Weak', is_hidden: false },
+        { input: 'PassWord99!', expected_output: 'Upper: 2\nLower: 6\nDigits: 2\nStatus: Strong', is_hidden: true },
+        { input: 'ABCDEF123', expected_output: 'Upper: 6\nLower: 0\nDigits: 3\nStatus: Weak', is_hidden: true }
+      ]
+    },
+    {
+      title: 'English Essay Vowel & Word-Space Counter',
+      topic: 'For Loops',
+      description:
+        'An English teacher wants a simple text analyser for short student sentences.\n\n' +
+        'Read one line of text. Using a for loop over the string characters:\n' +
+        '1. Count the number of vowels (A, E, I, O, U, case-insensitive)\n' +
+        '2. Count the number of space characters (" ")\n' +
+        '3. Output the reversed string using string slicing or a for loop.',
+      input_spec: 'Line 1: A non-empty string.',
+      output_spec:
+        'Length: <len>\nVowels: <vowel_count>\nSpaces: <space_count>\nReversed: <reversed_string>',
+      sample_input: 'ICT is Fun',
+      sample_output: 'Length: 10\nVowels: 3\nSpaces: 2\nReversed: nuF si TCI',
+      starter_code:
+        '# English Essay Vowel & Space Counter\n' +
+        'text = input()\n\n' +
+        '# TODO: Use a for loop to count vowels and spaces, and build reversed text\n',
+      solution_code:
+        '# English Essay Vowel & Space Counter (Model Solution)\n' +
+        'text = input()\n' +
+        'vowels = 0\n' +
+        'spaces = 0\n' +
+        'rev = ""\n\n' +
+        'for ch in text:\n' +
+        '    if ch in "AEIOUaeiou":\n' +
+        '        vowels += 1\n' +
+        '    if ch == " ":\n' +
+        '        spaces += 1\n' +
+        '    rev = ch + rev\n\n' +
+        'print("Length:", len(text))\n' +
+        'print("Vowels:", vowels)\n' +
+        'print("Spaces:", spaces)\n' +
+        'print("Reversed:", rev)\n',
+      test_cases: [
+        { input: 'ICT is Fun', expected_output: 'Length: 10\nVowels: 3\nSpaces: 2\nReversed: nuF si TCI', is_hidden: false },
+        { input: 'Python', expected_output: 'Length: 6\nVowels: 1\nSpaces: 0\nReversed: nohtyP', is_hidden: false },
+        { input: 'AEIOU aeiou', expected_output: 'Length: 11\nVowels: 10\nSpaces: 1\nReversed: uoiea UOIEA', is_hidden: true },
+        { input: 'xyz', expected_output: 'Length: 3\nVowels: 0\nSpaces: 0\nReversed: zyx', is_hidden: true }
+      ]
+    },
+    {
+      title: 'Reading Challenge Progress Tracker',
+      topic: 'While Loops',
+      description:
+        'A student joins the school "Read 100 Pages" challenge with a target of T pages.\n\n' +
+        'Each day, the student enters the number of pages read (a positive integer). If the student enters 0, they stop early. Once total pages >= T, the challenge ends immediately (do not read further lines).\n\n' +
+        'Print the number of reading days recorded, total pages read, and "Target Reached" if total >= T, else "Incomplete".',
+      input_spec:
+        'Line 1: Integer target T (T >= 1).\n' +
+        'Subsequent lines: Integer pages read each day (0 to stop early).',
+      output_spec:
+        'Days: <days>\nTotal pages: <total>\nResult: <Target Reached or Incomplete>',
+      sample_input: '100\n30\n45\n40',
+      sample_output: 'Days: 3\nTotal pages: 115\nResult: Target Reached',
+      starter_code:
+        '# Reading Challenge Progress Tracker\n' +
+        'target = int(input())\n' +
+        'total = 0\n' +
+        'days = 0\n\n' +
+        '# TODO: Use a while loop that stops when total >= target or input is 0\n',
+      solution_code:
+        '# Reading Challenge Progress Tracker (Model Solution)\n' +
+        'target = int(input())\n' +
+        'total = 0\n' +
+        'days = 0\n\n' +
+        'while total < target:\n' +
+        '    pages = int(input())\n' +
+        '    if pages == 0:\n' +
+        '        break\n' +
+        '    total += pages\n' +
+        '    days += 1\n\n' +
+        'print("Days:", days)\n' +
+        'print("Total pages:", total)\n' +
+        'if total >= target:\n' +
+        '    print("Result: Target Reached")\n' +
+        'else:\n' +
+        '    print("Result: Incomplete")\n',
+      test_cases: [
+        { input: '100\n30\n45\n40', expected_output: 'Days: 3\nTotal pages: 115\nResult: Target Reached', is_hidden: false },
+        { input: '100\n25\n20\n0', expected_output: 'Days: 2\nTotal pages: 45\nResult: Incomplete', is_hidden: false },
+        { input: '50\n50', expected_output: 'Days: 1\nTotal pages: 50\nResult: Target Reached', is_hidden: false },
+        { input: '60\n0', expected_output: 'Days: 0\nTotal pages: 0\nResult: Incomplete', is_hidden: true }
+      ]
+    },
+    {
+      title: 'Campus Locker PIN Lockout Simulator',
+      topic: 'While Loops',
+      description:
+        'A digital school locker has a preset 4-digit PIN string. A student gets at most 3 attempts to enter the correct PIN.\n\n' +
+        'Read the preset PIN on line 1, then read PIN attempts in a while loop until either the student enters the matching PIN or 3 wrong attempts have been used.\n\n' +
+        'Print "Wrong PIN" for each incorrect attempt, then print either "Access Granted" or "Account Locked", along with total attempts used.',
+      input_spec:
+        'Line 1: Correct 4-digit PIN string.\n' +
+        'Next 1 to 3 lines: Student PIN attempt strings.',
+      output_spec:
+        'Print "Wrong PIN" for each incorrect guess.\n' +
+        'Then print:\n' +
+        'Status: <Access Granted or Account Locked>\n' +
+        'Attempts: <attempts_used>',
+      sample_input: '2468\n1111\n2468',
+      sample_output: 'Wrong PIN\nStatus: Access Granted\nAttempts: 2',
+      starter_code:
+        '# Campus Locker PIN Lockout Simulator\n' +
+        'correct_pin = input().strip()\n' +
+        'attempts = 0\n' +
+        'unlocked = False\n\n' +
+        '# TODO: Use a while loop (attempts < 3 and not unlocked)\n',
+      solution_code:
+        '# Campus Locker PIN Lockout Simulator (Model Solution)\n' +
+        'correct_pin = input().strip()\n' +
+        'attempts = 0\n' +
+        'unlocked = False\n\n' +
+        'while attempts < 3 and not unlocked:\n' +
+        '    guess = input().strip()\n' +
+        '    attempts += 1\n' +
+        '    if guess == correct_pin:\n' +
+        '        unlocked = True\n' +
+        '    else:\n' +
+        '        print("Wrong PIN")\n\n' +
+        'if unlocked:\n' +
+        '    print("Status: Access Granted")\n' +
+        'else:\n' +
+        '    print("Status: Account Locked")\n' +
+        'print("Attempts:", attempts)\n',
+      test_cases: [
+        { input: '2468\n1111\n2468', expected_output: 'Wrong PIN\nStatus: Access Granted\nAttempts: 2', is_hidden: false },
+        { input: '1357\n1357', expected_output: 'Status: Access Granted\nAttempts: 1', is_hidden: false },
+        { input: '9999\n1000\n2000\n3000', expected_output: 'Wrong PIN\nWrong PIN\nWrong PIN\nStatus: Account Locked\nAttempts: 3', is_hidden: false },
+        { input: '0000\n1234\n5678\n0000', expected_output: 'Wrong PIN\nWrong PIN\nStatus: Access Granted\nAttempts: 3', is_hidden: true }
+      ]
+    },
+    {
+      title: 'Sports Day 100m Sprint Leaderboard',
+      topic: 'Combined',
+      description:
+        'During Annual Sports Day, n runners complete the 100m dash. Store the runner names in one 1D list and their finishing times (in seconds, floats) in a parallel 1D list.\n\n' +
+        'Write a Python program to find:\n' +
+        '1. The fastest (minimum) time and the winner\'s name\n' +
+        '2. The number of runners who finished strictly under 13.0 seconds.',
+      input_spec:
+        'Line 1: Integer n (1 <= n <= 30).\n' +
+        'Next n pairs of lines: runner name (string) followed by time in seconds (float).',
+      output_spec:
+        'Winner: <name>\nBest time: <time_2_dp>\nSub-13s runners: <count>',
+      sample_input: '3\nAlex\n13.45\nBen\n12.10\nChris\n12.85',
+      sample_output: 'Winner: Ben\nBest time: 12.10\nSub-13s runners: 2',
+      starter_code:
+        '# Sports Day 100m Sprint Leaderboard\n' +
+        'n = int(input())\n' +
+        'names = []\n' +
+        'times = []\n\n' +
+        'for i in range(n):\n' +
+        '    names.append(input().strip())\n' +
+        '    times.append(float(input()))\n\n' +
+        '# TODO: Find index of minimum time and count times < 13.0\n',
+      solution_code:
+        '# Sports Day 100m Sprint Leaderboard (Model Solution)\n' +
+        'n = int(input())\n' +
+        'names = []\n' +
+        'times = []\n\n' +
+        'for i in range(n):\n' +
+        '    names.append(input().strip())\n' +
+        '    times.append(float(input()))\n\n' +
+        'best_idx = 0\n' +
+        'sub_13 = 0\n' +
+        'for i in range(n):\n' +
+        '    if times[i] < times[best_idx]:\n' +
+        '        best_idx = i\n' +
+        '    if times[i] < 13.0:\n' +
+        '        sub_13 += 1\n\n' +
+        'print("Winner:", names[best_idx])\n' +
+        'print(f"Best time: {times[best_idx]:.2f}")\n' +
+        'print("Sub-13s runners:", sub_13)\n',
+      test_cases: [
+        { input: '3\nAlex\n13.45\nBen\n12.10\nChris\n12.85', expected_output: 'Winner: Ben\nBest time: 12.10\nSub-13s runners: 2', is_hidden: false },
+        { input: '2\nDoris\n14.00\nElla\n13.00', expected_output: 'Winner: Ella\nBest time: 13.00\nSub-13s runners: 0', is_hidden: false },
+        { input: '1\nKen\n11.95', expected_output: 'Winner: Ken\nBest time: 11.95\nSub-13s runners: 1', is_hidden: true },
+        { input: '4\nA\n12.5\nB\n12.2\nC\n12.2\nD\n15.0', expected_output: 'Winner: B\nBest time: 12.20\nSub-13s runners: 3', is_hidden: true }
+      ]
+    },
+    {
+      title: 'Weather Station Temperature Alert',
+      topic: 'Combined',
+      description:
+        'A school weather station records daily temperatures (integers in °C) until the sentinel value -999 is entered.\n\n' +
+        '1. Use a while loop to read inputs until -999.\n' +
+        '2. Valid Hong Kong sensor readings must be between -10 and 45 inclusive. If a reading is out of range, print "Ignored" and do not add it to the list.\n' +
+        '3. Otherwise, append it to a 1D list.\n' +
+        '4. After -999, if no valid readings exist, print "No data". Otherwise, use a for loop to find the highest temperature and count "Very Hot" days (temp >= 33).',
+      input_spec:
+        'Multiple lines of integers ending with -999.',
+      output_spec:
+        'Print "Ignored" for each out-of-range reading.\n' +
+        'Then either print "No data" OR:\n' +
+        'Valid days: <count>\nHighest temp: <max>\nVery hot days: <hot_count>',
+      sample_input: '34\n50\n29\n33\n-999',
+      sample_output: 'Ignored\nValid days: 3\nHighest temp: 34\nVery hot days: 2',
+      starter_code:
+        '# Weather Station Temperature Alert\n' +
+        'temps = []\n' +
+        't = int(input())\n\n' +
+        '# TODO: Sentinel while loop (-999 stops)\n' +
+        'while t != -999:\n' +
+        '    pass\n\n' +
+        '# TODO: Handle empty list or compute stats with a for loop\n',
+      solution_code:
+        '# Weather Station Temperature Alert (Model Solution)\n' +
+        'temps = []\n' +
+        't = int(input())\n\n' +
+        'while t != -999:\n' +
+        '    if -10 <= t <= 45:\n' +
+        '        temps.append(t)\n' +
+        '    else:\n' +
+        '        print("Ignored")\n' +
+        '    t = int(input())\n\n' +
+        'if len(temps) == 0:\n' +
+        '    print("No data")\n' +
+        'else:\n' +
+        '    highest = temps[0]\n' +
+        '    hot_days = 0\n' +
+        '    for val in temps:\n' +
+        '        if val > highest:\n' +
+        '            highest = val\n' +
+        '        if val >= 33:\n' +
+        '            hot_days += 1\n' +
+        '    print("Valid days:", len(temps))\n' +
+        '    print("Highest temp:", highest)\n' +
+        '    print("Very hot days:", hot_days)\n',
+      test_cases: [
+        { input: '34\n50\n29\n33\n-999', expected_output: 'Ignored\nValid days: 3\nHighest temp: 34\nVery hot days: 2', is_hidden: false },
+        { input: '100\n-20\n-999', expected_output: 'Ignored\nIgnored\nNo data', is_hidden: false },
+        { input: '-999', expected_output: 'No data', is_hidden: false },
+        { input: '-10\n45\n32\n33\n-999', expected_output: 'Valid days: 4\nHighest temp: 45\nVery hot days: 2', is_hidden: true }
+      ]
+    }
+  ];
+
+  // --------------------------------------------------------------------------
+  // 4. APPLICATION STATE & PERSISTENCE (localStorage)
+  // --------------------------------------------------------------------------
+  const DEFAULT_STATE = () => ({
+    version: 1,
+    role: 'student', // 'student' | 'teacher'
+    activeQuestionId: 'starter-1-list-stats',
+    activeTeacherQuestionId: 'starter-1-list-stats',
+    teacherTab: 'questions', // 'questions' | 'gradebook'
+    studentTopicFilter: 'All',
+    questions: getStarterQuestions(),
+    drafts: {}, // { [questionId]: pythonCode }
+    gradebook: [], // [{ id, studentName, classNo, questionId, questionTitle, score, passed, total, timestamp, code, results }]
+    lastStudent: { name: '', classNo: '' },
+    aiConfig: { endpoint: '', apiKey: '', model: '' },
+    editorFontSize: 14
+  });
+
+  let state = loadState();
+  let pyodide = null;
+  let pyodideReady = false;
+  let pyodideLoading = false;
+  let monacoEditor = null;
+  let monacoReady = false;
+  let mockBankCursor = 0;
+  let isExecutingPython = false;
+  let teacherFormDirty = false;
+  let teacherEditingDraft = null; // In-progress copy of question being edited in Teacher Mode
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return DEFAULT_STATE();
+      const parsed = JSON.parse(raw);
+      const base = DEFAULT_STATE();
+      const starterMap = new Map(base.questions.map((q) => [q.id, q.solution_code]));
+      const mockMap = new Map(MOCK_AI_QUESTION_BANK.map((q) => [q.title, q.solution_code]));
+      const loadedQuestions =
+        Array.isArray(parsed.questions) && parsed.questions.length > 0
+          ? parsed.questions.map((q) => ({
+              ...q,
+              solution_code:
+                q.solution_code ||
+                starterMap.get(q.id) ||
+                mockMap.get(q.title) ||
+                ''
+            }))
+          : base.questions;
+
+      return {
+        ...base,
+        ...parsed,
+        questions: loadedQuestions,
+        gradebook: Array.isArray(parsed.gradebook) ? parsed.gradebook : [],
+        drafts: parsed.drafts && typeof parsed.drafts === 'object' ? parsed.drafts : {},
+        lastStudent: parsed.lastStudent || { name: '', classNo: '' },
+        aiConfig: parsed.aiConfig || { endpoint: '', apiKey: '', model: '' }
+      };
+    } catch (err) {
+      console.error('Failed to parse saved state from localStorage:', err);
+      return DEFAULT_STATE();
+    }
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (err) {
+      console.error('Failed to persist state to localStorage:', err);
+      showToast('Warning: Could not save to localStorage (storage quota may be full).', 'error');
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 5. DOM REFERENCES
+  // --------------------------------------------------------------------------
+  const el = {
+    pyodidePill: document.getElementById('pyodide-status-pill'),
+    pyodideDot: document.getElementById('pyodide-status-dot'),
+    pyodideText: document.getElementById('pyodide-status-text'),
+    btnRetryPyodide: document.getElementById('btn-retry-pyodide'),
+
+    btnRoleStudent: document.getElementById('btn-role-student'),
+    btnRoleTeacher: document.getElementById('btn-role-teacher'),
+    studentView: document.getElementById('student-mode-view'),
+    teacherView: document.getElementById('teacher-mode-view'),
+
+    btnExportData: document.getElementById('btn-export-data'),
+    inputImportFile: document.getElementById('input-import-file'),
+    btnResetAll: document.getElementById('btn-reset-all'),
+
+    aiTopicSelect: document.getElementById('ai-topic-select'),
+    btnAiGenerate: document.getElementById('btn-ai-generate'),
+    btnAiGenerateLabel: document.getElementById('btn-ai-generate-label'),
+    btnAiSettings: document.getElementById('btn-ai-settings'),
+
+    // Student Mode
+    studentQuestionSelect: document.getElementById('student-question-select'),
+    studentTopicPills: document.getElementById('student-topic-pills'),
+    problemStatementBody: document.getElementById('problem-statement-body'),
+    monacoContainer: document.getElementById('monaco-editor-container'),
+    monacoLoadingOverlay: document.getElementById('monaco-loading-overlay'),
+    fallbackEditor: document.getElementById('fallback-code-editor'),
+    editorAutosaveBadge: document.getElementById('editor-autosave-badge'),
+    btnFontDec: document.getElementById('btn-font-dec'),
+    btnFontInc: document.getElementById('btn-font-inc'),
+    btnViewSolution: document.getElementById('btn-view-solution'),
+    btnResetCode: document.getElementById('btn-reset-code'),
+
+    tabConsoleRun: document.getElementById('tab-console-run'),
+    tabConsoleResults: document.getElementById('tab-console-results'),
+    resultsScorePill: document.getElementById('results-score-pill'),
+    panelConsoleRun: document.getElementById('panel-console-run'),
+    panelConsoleResults: document.getElementById('panel-console-results'),
+    btnRunCode: document.getElementById('btn-run-code'),
+    btnSubmitGrade: document.getElementById('btn-submit-grade'),
+    btnLoadSampleInput: document.getElementById('btn-load-sample-input'),
+    btnClearInput: document.getElementById('btn-clear-input'),
+    consoleStdin: document.getElementById('console-stdin'),
+    consoleExecMeta: document.getElementById('console-exec-meta'),
+    consoleStdoutBox: document.getElementById('console-stdout-box'),
+
+    // Teacher Mode
+    tabTeacherQuestions: document.getElementById('tab-teacher-questions'),
+    tabTeacherGradebook: document.getElementById('tab-teacher-gradebook'),
+    teacherQCount: document.getElementById('teacher-q-count'),
+    teacherGbCount: document.getElementById('teacher-gb-count'),
+    btnTeacherNewQ: document.getElementById('btn-teacher-new-q'),
+    teacherQuestionsPanel: document.getElementById('teacher-questions-panel'),
+    teacherGradebookPanel: document.getElementById('teacher-gradebook-panel'),
+    teacherSearchQ: document.getElementById('teacher-search-q'),
+    teacherQuestionList: document.getElementById('teacher-question-list'),
+    teacherEditorPane: document.getElementById('teacher-editor-pane'),
+    gradebookKpis: document.getElementById('gradebook-kpis'),
+    gbFilterStudent: document.getElementById('gb-filter-student'),
+    gbFilterQuestion: document.getElementById('gb-filter-question'),
+    btnExportCsv: document.getElementById('btn-export-csv'),
+    btnClearGradebook: document.getElementById('btn-clear-gradebook'),
+    gradebookTableBody: document.getElementById('gradebook-table-body'),
+
+    // Modals
+    modalStudentSubmit: document.getElementById('modal-student-submit'),
+    formStudentSubmit: document.getElementById('form-student-submit'),
+    inputStudentName: document.getElementById('input-student-name'),
+    inputStudentClass: document.getElementById('input-student-class'),
+    btnCloseSubmitModal: document.getElementById('btn-close-submit-modal'),
+    btnCancelSubmitModal: document.getElementById('btn-cancel-submit-modal'),
+
+    modalConfirm: document.getElementById('modal-confirm'),
+    confirmTitle: document.getElementById('confirm-title'),
+    confirmMessage: document.getElementById('confirm-message'),
+    btnConfirmCancel: document.getElementById('btn-confirm-cancel'),
+    btnConfirmOk: document.getElementById('btn-confirm-ok'),
+
+    modalInspectCode: document.getElementById('modal-inspect-code'),
+    inspectTitle: document.getElementById('inspect-title'),
+    inspectMeta: document.getElementById('inspect-meta'),
+    btnCloseInspect: document.getElementById('btn-close-inspect'),
+    inspectCodePre: document.getElementById('inspect-code-pre'),
+    inspectCasesList: document.getElementById('inspect-cases-list'),
+
+    modalAiSettings: document.getElementById('modal-ai-settings'),
+    formAiSettings: document.getElementById('form-ai-settings'),
+    aiEndpointUrl: document.getElementById('ai-endpoint-url'),
+    aiApiKey: document.getElementById('ai-api-key'),
+    aiModelName: document.getElementById('ai-model-name'),
+    btnCloseAiSettings: document.getElementById('btn-close-ai-settings'),
+    btnCancelAiSettings: document.getElementById('btn-cancel-ai-settings'),
+    btnClearAiSettings: document.getElementById('btn-clear-ai-settings'),
+
+    modalSolution: document.getElementById('modal-solution'),
+    solutionModalTitle: document.getElementById('solution-modal-title'),
+    solutionModalTopic: document.getElementById('solution-modal-topic'),
+    btnCloseSolution: document.getElementById('btn-close-solution'),
+    solutionCodePre: document.getElementById('solution-code-pre'),
+    solutionVerifyBox: document.getElementById('solution-verify-box'),
+    btnVerifySolution: document.getElementById('btn-verify-solution'),
+    btnCopySolution: document.getElementById('btn-copy-solution'),
+    btnLoadSolution: document.getElementById('btn-load-solution'),
+
+    toastContainer: document.getElementById('toast-container')
+  };
+
+  // --------------------------------------------------------------------------
+  // 6. UTILITIES (HTML Escaping, Toasts, Confirm Dialog, Normalization)
+  // --------------------------------------------------------------------------
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function generateId(prefix = 'q') {
+    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function formatTimestamp(isoStr) {
+    try {
+      const d = new Date(isoStr);
+      return d.toLocaleString('en-HK', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+    } catch {
+      return isoStr;
+    }
+  }
+
+  function normalizeOutput(str) {
+    return String(str ?? '')
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((line) => line.replace(/\s+$/g, ''))
+      .join('\n')
+      .replace(/\n+$/g, '');
+  }
+
+  function showToast(message, type = 'info') {
+    const colors = {
+      info: 'bg-slate-800 border-sky-500/50 text-sky-100',
+      success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100',
+      error: 'bg-rose-950/95 border-rose-500/50 text-rose-100',
+      warning: 'bg-amber-950/95 border-amber-500/50 text-amber-100'
+    };
+    const toast = document.createElement('div');
+    toast.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-lg border shadow-xl text-xs sm:text-sm font-medium max-w-sm ${colors[type] || colors.info}`;
+    toast.textContent = message;
+    el.toastContainer.appendChild(toast);
+
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(6px)';
+      toast.style.transition = 'all 0.2s ease';
+      setTimeout(() => toast.remove(), 220);
+    }, 3400);
+  }
+
+  function showConfirm(title, message, okLabel = 'Confirm') {
+    return new Promise((resolve) => {
+      el.confirmTitle.textContent = title;
+      el.confirmMessage.textContent = message;
+      el.btnConfirmOk.textContent = okLabel;
+      el.modalConfirm.classList.remove('hidden');
+
+      const cleanup = (result) => {
+        el.modalConfirm.classList.add('hidden');
+        el.btnConfirmOk.removeEventListener('click', onOk);
+        el.btnConfirmCancel.removeEventListener('click', onCancel);
+        resolve(result);
+      };
+      const onOk = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+
+      el.btnConfirmOk.addEventListener('click', onOk);
+      el.btnConfirmCancel.addEventListener('click', onCancel);
+    });
+  }
+
+  function getTopicBadgeClass(topic) {
+    switch (topic) {
+      case '1D Lists':
+        return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+      case 'For Loops':
+        return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+      case 'While Loops':
+        return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+      case 'Combined':
+        return 'bg-violet-500/15 text-violet-300 border-violet-500/30';
+      default:
+        return 'bg-slate-700 text-slate-300 border-slate-600';
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 7. PYODIDE INITIALIZATION & PYTHON EXECUTION ENGINE (WITH I/O MOCKING)
+  // --------------------------------------------------------------------------
+  function setPyodideStatus(mode, text) {
+    el.btnRetryPyodide.classList.add('hidden');
+    if (mode === 'loading') {
+      el.pyodidePill.className =
+        'flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/10 text-amber-300 border border-amber-500/30 whitespace-nowrap';
+      el.pyodideDot.className = 'w-2 h-2 rounded-full bg-amber-400 pulse-dot';
+    } else if (mode === 'ready') {
+      el.pyodidePill.className =
+        'flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 whitespace-nowrap';
+      el.pyodideDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+    } else {
+      el.pyodidePill.className =
+        'flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-500/15 text-rose-300 border border-rose-500/40 whitespace-nowrap';
+      el.pyodideDot.className = 'w-2 h-2 rounded-full bg-rose-400';
+      el.btnRetryPyodide.classList.remove('hidden');
+    }
+    el.pyodideText.textContent = text;
+  }
+
+  async function initPyodideRuntime() {
+    if (pyodideLoading || pyodideReady) return;
+    pyodideLoading = true;
+    setPyodideStatus('loading', 'Loading Python 3...');
+
+    try {
+      if (typeof loadPyodide !== 'function') {
+        throw new Error(
+          'Pyodide script failed to load. Please check your internet connection on the first visit so the runtime can be cached.'
+        );
+      }
+
+      pyodide = await loadPyodide({ indexURL: PYODIDE_INDEX_URL });
+
+      // Install pure-Python runner helper that intercepts input(), captures stdout/stderr,
+      // isolates globals per run, formats tracebacks cleanly from main.py,
+      // and guards against infinite while loops using sys.settrace.
+      await pyodide.runPythonAsync(`
+import sys, io, builtins, traceback, time
+
+def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
+    normalized_in = (stdin_str or "").replace("\\r\\n", "\\n")
+    in_buf = io.StringIO(normalized_in)
+    out_buf = io.StringIO()
+    err_buf = io.StringIO()
+
+    orig_stdin = sys.stdin
+    orig_stdout = sys.stdout
+    orig_stderr = sys.stderr
+    orig_input = builtins.input
+
+    def mocked_input(prompt=""):
+        if prompt:
+            out_buf.write(str(prompt))
+        line = in_buf.readline()
+        if line == "":
+            raise EOFError("EOF when reading a line (your program called input() more times than the input provided)")
+        if line.endswith("\\n"):
+            return line[:-1]
+        return line
+
+    start_t = time.monotonic()
+    step_count = 0
+
+    def _trace_guard(frame, event, arg):
+        nonlocal step_count
+        step_count += 1
+        if (step_count & 511) == 0:
+            if (time.monotonic() - start_t) > timeout_sec:
+                raise TimeoutError(f"Execution timed out after {timeout_sec:.1f}s (possible infinite loop)")
+        return _trace_guard
+
+    sys.stdin = in_buf
+    sys.stdout = out_buf
+    sys.stderr = err_buf
+    builtins.input = mocked_input
+
+    ok = True
+    err_text = ""
+    err_type = ""
+
+    try:
+        compiled = compile(code_str, "main.py", "exec")
+        exec_globals = {"__name__": "__main__", "__builtins__": builtins}
+        sys.settrace(_trace_guard)
+        exec(compiled, exec_globals)
+    except SyntaxError as se:
+        ok = False
+        err_type = "SyntaxError"
+        err_text = "".join(traceback.format_exception_only(type(se), se))
+        # Include formatted syntax details with line & offset
+        err_text = "".join(traceback.format_exception(type(se), se, None))
+    except SystemExit:
+        pass
+    except BaseException as exc:
+        ok = False
+        err_type = type(exc).__name__
+        tb = exc.__traceback__
+        # Skip the outer exec() frame so traceback points directly to main.py
+        user_tb = tb.tb_next if (tb is not None and tb.tb_next is not None) else tb
+        err_text = "".join(traceback.format_exception(type(exc), exc, user_tb))
+    finally:
+        sys.settrace(None)
+        sys.stdin = orig_stdin
+        sys.stdout = orig_stdout
+        sys.stderr = orig_stderr
+        builtins.input = orig_input
+
+    elapsed_ms = round((time.monotonic() - start_t) * 1000.0, 1)
+    stderr_extra = err_buf.getvalue()
+    if stderr_extra and not err_text:
+        err_text = stderr_extra
+
+    return {
+        "ok": ok,
+        "stdout": out_buf.getvalue(),
+        "error": err_text,
+        "error_type": err_type,
+        "elapsed_ms": elapsed_ms
+    }
+`);
+
+      pyodideReady = true;
+      setPyodideStatus('ready', 'Python 3 Ready');
+    } catch (err) {
+      console.error('Pyodide failed to initialize:', err);
+      pyodideReady = false;
+      setPyodideStatus('error', 'Python Load Failed');
+      showToast(err.message || 'Failed to load Pyodide runtime.', 'error');
+    } finally {
+      pyodideLoading = false;
+    }
+  }
+
+  async function executePythonCode(codeStr, stdinStr, timeoutSec = 3.0) {
+    if (!pyodideReady || !pyodide) {
+      throw new Error('Python 3 runtime is still loading or unavailable. Please wait or click Retry.');
+    }
+
+    pyodide.globals.set('_arg_code', codeStr);
+    pyodide.globals.set('_arg_stdin', stdinStr);
+    pyodide.globals.set('_arg_timeout', timeoutSec);
+
+    const pyResult = await pyodide.runPythonAsync(
+      '_hkdse_execute(_arg_code, _arg_stdin, _arg_timeout)'
+    );
+    const jsMap = pyResult.toJs({ dict_converter: Object.fromEntries });
+    pyResult.destroy();
+    pyodide.globals.delete('_arg_code');
+    pyodide.globals.delete('_arg_stdin');
+    pyodide.globals.delete('_arg_timeout');
+
+    return jsMap;
+  }
+
+  // --------------------------------------------------------------------------
+  // 8. MONACO EDITOR INTEGRATION
+  // --------------------------------------------------------------------------
+  function getActiveQuestion() {
+    const published = getPublishedQuestions();
+    let q = published.find((item) => item.id === state.activeQuestionId);
+    if (!q && published.length > 0) {
+      q = published[0];
+      state.activeQuestionId = q.id;
+    }
+    return q || null;
+  }
+
+  function getEditorCode() {
+    if (monacoReady && monacoEditor) {
+      return monacoEditor.getValue();
+    }
+    return el.fallbackEditor.value;
+  }
+
+  function setEditorCode(code) {
+    if (monacoReady && monacoEditor) {
+      monacoEditor.setValue(code || '');
+    } else {
+      el.fallbackEditor.value = code || '';
+    }
+  }
+
+  function initMonacoEditor() {
+    const initialQuestion = getActiveQuestion();
+    const initialCode = initialQuestion
+      ? (state.drafts[initialQuestion.id] ?? initialQuestion.starter_code)
+      : '# No published questions available.';
+
+    if (typeof window.require !== 'function') {
+      // Offline fallback if loader.min.js wasn't cached
+      el.monacoLoadingOverlay.classList.add('hidden');
+      el.monacoContainer.classList.add('hidden');
+      el.fallbackEditor.classList.remove('hidden');
+      el.fallbackEditor.value = initialCode;
+      el.fallbackEditor.addEventListener('input', handleEditorContentChanged);
+      return;
+    }
+
+    window.require.config({
+      paths: { vs: `${MONACO_BASE_URL}/vs` }
+    });
+
+    // Cross-origin Web Worker bootstrapper for CDN-hosted Monaco
+    window.MonacoEnvironment = {
+      getWorkerUrl: function () {
+        const workerBootstrap = `
+          self.MonacoEnvironment = { baseUrl: '${MONACO_BASE_URL}/' };
+          importScripts('${MONACO_BASE_URL}/vs/base/worker/workerMain.js');
+        `;
+        return `data:text/javascript;charset=utf-8,${encodeURIComponent(workerBootstrap)}`;
+      }
+    };
+
+    window.require(['vs/editor/editor.main'], () => {
+      monacoEditor = monaco.editor.create(el.monacoContainer, {
+        value: initialCode,
+        language: 'python',
+        theme: 'vs-dark',
+        fontSize: state.editorFontSize || 14,
+        lineNumbers: 'on',
+        autoIndent: 'full',
+        tabSize: 4,
+        insertSpaces: true,
+        minimap: { enabled: false },
+        scrollBeyondLastLine: false,
+        automaticLayout: true,
+        padding: { top: 12, bottom: 12 },
+        renderLineHighlight: 'all',
+        suggestOnTriggerCharacters: true
+      });
+
+      // Keyboard shortcuts inside Monaco
+      monacoEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+        runWithCustomInput();
+      });
+      monacoEditor.addCommand(
+        monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter,
+        () => {
+          openStudentSubmitModal();
+        }
+      );
+
+      monacoEditor.onDidChangeModelContent(handleEditorContentChanged);
+
+      monacoReady = true;
+      el.monacoLoadingOverlay.classList.add('hidden');
+
+      // Keep layout responsive when panes are resized
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => {
+          if (monacoEditor) monacoEditor.layout();
+        });
+        ro.observe(el.monacoContainer);
+      }
+    }, (err) => {
+      console.error('Monaco failed to load:', err);
+      el.monacoLoadingOverlay.classList.add('hidden');
+      el.monacoContainer.classList.add('hidden');
+      el.fallbackEditor.classList.remove('hidden');
+      el.fallbackEditor.value = initialCode;
+      el.fallbackEditor.addEventListener('input', handleEditorContentChanged);
+      showToast('Monaco Editor failed to load from CDN; switched to plain code editor.', 'warning');
+    });
+  }
+
+  let autosaveTimer = null;
+  function handleEditorContentChanged() {
+    const q = getActiveQuestion();
+    if (!q) return;
+    state.drafts[q.id] = getEditorCode();
+    el.editorAutosaveBadge.textContent = 'Saving...';
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => {
+      saveState();
+      el.editorAutosaveBadge.textContent = 'Saved locally';
+    }, 250);
+  }
+
+  // --------------------------------------------------------------------------
+  // 9. STUDENT MODE: RENDERING, RUNNING & GRADING
+  // --------------------------------------------------------------------------
+  function getPublishedQuestions() {
+    return state.questions.filter((q) => q.status === 'Published');
+  }
+
+  function getBestScoreForQuestion(questionId) {
+    const attempts = state.gradebook.filter((g) => g.questionId === questionId);
+    if (attempts.length === 0) return null;
+    return Math.max(...attempts.map((a) => a.score));
+  }
+
+  function renderStudentQuestionSelect() {
+    const published = getPublishedQuestions();
+    const filtered =
+      state.studentTopicFilter === 'All'
+        ? published
+        : published.filter((q) => q.topic === state.studentTopicFilter);
+
+    // Update topic pill active styles
+    el.studentTopicPills.querySelectorAll('.topic-pill').forEach((btn) => {
+      const active = btn.dataset.topic === state.studentTopicFilter;
+      btn.className = active
+        ? 'topic-pill px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-600 text-white'
+        : 'topic-pill px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700';
+    });
+
+    el.studentQuestionSelect.innerHTML = '';
+
+    if (filtered.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent =
+        published.length === 0
+          ? 'No published questions (publish one in Teacher Mode)'
+          : `No published questions under "${state.studentTopicFilter}"`;
+      el.studentQuestionSelect.appendChild(opt);
+      return;
+    }
+
+    // Ensure activeQuestionId belongs to filtered list if possible
+    if (!filtered.some((q) => q.id === state.activeQuestionId)) {
+      state.activeQuestionId = filtered[0].id;
+      saveState();
+    }
+
+    filtered.forEach((q, idx) => {
+      const best = getBestScoreForQuestion(q.id);
+      const badge = best === 100 ? '✓ ' : best !== null ? `(${best}%) ` : '';
+      const opt = document.createElement('option');
+      opt.value = q.id;
+      opt.textContent = `${badge}${idx + 1}. ${q.title} [${q.topic}]`;
+      if (q.id === state.activeQuestionId) opt.selected = true;
+      el.studentQuestionSelect.appendChild(opt);
+    });
+  }
+
+  function renderStudentProblem() {
+    renderStudentQuestionSelect();
+    const q = getActiveQuestion();
+
+    if (!q) {
+      el.problemStatementBody.innerHTML = `
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-6 text-center space-y-2">
+          <p class="text-sm font-semibold text-slate-200">No Published Questions Available</p>
+          <p class="text-xs text-slate-400">Switch to <strong>Teacher Mode</strong> to publish a question, or click <strong>Generate New Question</strong> above.</p>
+        </div>`;
+      return;
+    }
+
+    const bestScore = getBestScoreForQuestion(q.id);
+    const recentAttempts = state.gradebook.filter((g) => g.questionId === q.id).slice(0, 5);
+    const visibleCount = q.test_cases.filter((tc) => !tc.is_hidden).length;
+    const hiddenCount = q.test_cases.length - visibleCount;
+
+    el.problemStatementBody.innerHTML = `
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${getTopicBadgeClass(q.topic)}">
+            ${escapeHtml(q.topic)}
+          </span>
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-800 text-slate-300 border border-slate-700">
+            ${q.test_cases.length} Test Cases (${visibleCount} visible · ${hiddenCount} hidden)
+          </span>
+          ${
+            bestScore !== null
+              ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                  bestScore === 100
+                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                    : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                }">Best: ${bestScore}%</span>`
+              : ''
+          }
+        </div>
+        <h2 class="text-lg sm:text-xl font-bold text-white leading-snug">${escapeHtml(q.title)}</h2>
+      </div>
+
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-2">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Problem Description</h3>
+        <div class="text-sm text-slate-200 leading-relaxed whitespace-pre-line">${escapeHtml(q.description)}</div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3">
+        <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-sky-400">Input Specification</h3>
+          <div class="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line">${escapeHtml(q.input_spec)}</div>
+        </div>
+        <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Output Specification</h3>
+          <div class="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line">${escapeHtml(q.output_spec)}</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
+          <div class="px-3 py-1.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Sample Input</span>
+            <button type="button" data-action="use-sample" class="text-[11px] text-sky-400 hover:text-sky-300 font-medium">
+              Load to Console
+            </button>
+          </div>
+          <pre class="p-3 text-xs font-mono text-slate-200 overflow-x-auto whitespace-pre">${escapeHtml(q.sample_input)}</pre>
+        </div>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
+          <div class="px-3 py-1.5 bg-slate-900 border-b border-slate-800">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Sample Output</span>
+          </div>
+          <pre class="p-3 text-xs font-mono text-emerald-300 overflow-x-auto whitespace-pre">${escapeHtml(q.sample_output)}</pre>
+        </div>
+      </div>
+
+      <div class="bg-indigo-950/30 border border-indigo-500/20 rounded-xl p-3 text-xs text-indigo-200/90">
+        <strong>Syllabus Reminder (Core D):</strong> Use only 1D lists, <code>for</code>/<code>while</code> loops, <code>if/elif/else</code>, basic string operations, and <code>input()</code>/<code>print()</code>. Avoid recursion, classes, dictionaries, sets, or third-party libraries.
+      </div>
+
+      ${
+        recentAttempts.length > 0
+          ? `
+        <div class="bg-slate-900/50 border border-slate-800 rounded-xl p-3.5 space-y-2">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Recent Submissions for This Problem</h3>
+          <div class="space-y-1.5">
+            ${recentAttempts
+              .map(
+                (att) => `
+              <div class="flex items-center justify-between text-xs bg-slate-950/80 border border-slate-800/80 rounded-lg px-3 py-1.5">
+                <span class="text-slate-300 truncate">${escapeHtml(att.studentName)} (${escapeHtml(att.classNo)})</span>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="font-semibold ${att.score === 100 ? 'text-emerald-400' : 'text-amber-400'}">${att.score}% (${att.passed}/${att.total})</span>
+                  <span class="text-slate-500 hidden sm:inline">${escapeHtml(formatTimestamp(att.timestamp))}</span>
+                </div>
+              </div>`
+              )
+              .join('')}
+          </div>
+        </div>`
+          : ''
+      }
+    `;
+
+    // Bind "Load to Console" button inside problem statement
+    const useSampleBtn = el.problemStatementBody.querySelector('[data-action="use-sample"]');
+    if (useSampleBtn) {
+      useSampleBtn.addEventListener('click', () => {
+        el.consoleStdin.value = q.sample_input;
+        switchConsoleTab('run');
+        showToast('Sample input loaded into console.', 'info');
+      });
+    }
+
+    // Load saved draft or starter code into editor
+    const draft = state.drafts[q.id];
+    setEditorCode(draft !== undefined ? draft : q.starter_code);
+
+    // Pre-fill stdin with sample input if console is currently empty
+    if (!el.consoleStdin.value.trim()) {
+      el.consoleStdin.value = q.sample_input;
+    }
+  }
+
+  function switchConsoleTab(tab) {
+    if (tab === 'run') {
+      el.tabConsoleRun.className = 'px-3 py-1 rounded-md text-xs font-semibold bg-slate-800 text-sky-400 border border-slate-700';
+      el.tabConsoleResults.className =
+        'px-3 py-1 rounded-md text-xs font-semibold text-slate-400 hover:text-white border border-transparent flex items-center gap-1.5';
+      el.panelConsoleRun.classList.remove('hidden');
+      el.panelConsoleResults.classList.add('hidden');
+    } else {
+      el.tabConsoleResults.className =
+        'px-3 py-1 rounded-md text-xs font-semibold bg-slate-800 text-sky-400 border border-slate-700 flex items-center gap-1.5';
+      el.tabConsoleRun.className = 'px-3 py-1 rounded-md text-xs font-semibold text-slate-400 hover:text-white border border-transparent';
+      el.panelConsoleRun.classList.add('hidden');
+      el.panelConsoleResults.classList.remove('hidden');
+    }
+  }
+
+  async function runWithCustomInput() {
+    if (isExecutingPython) return;
+    if (!pyodideReady) {
+      showToast('Python 3 runtime is still loading. Please wait a moment.', 'warning');
+      return;
+    }
+
+    const code = getEditorCode();
+    const stdinText = el.consoleStdin.value;
+
+    isExecutingPython = true;
+    el.btnRunCode.disabled = true;
+    el.btnSubmitGrade.disabled = true;
+    el.consoleExecMeta.textContent = 'Running...';
+    switchConsoleTab('run');
+
+    el.consoleStdoutBox.innerHTML = `<div class="text-amber-300 flex items-center gap-2"><span class="w-3 h-3 border-2 border-amber-400 border-t-transparent rounded-full animate-spin"></span> Executing Python 3...</div>`;
+
+    try {
+      const res = await executePythonCode(code, stdinText, 3.0);
+      el.consoleExecMeta.textContent = `${res.elapsed_ms} ms`;
+
+      let html = '';
+      if (res.stdout) {
+        html += `<div><div class="text-[10px] uppercase tracking-wider text-slate-500 mb-1">stdout</div><pre class="console-output-pre text-emerald-300">${escapeHtml(res.stdout)}</pre></div>`;
+      } else if (res.ok) {
+        html += `<p class="text-slate-500 italic">(Program finished with no output)</p>`;
+      }
+
+      if (!res.ok && res.error) {
+        html += `<div class="bg-rose-950/60 border border-rose-500/40 rounded-lg p-2.5"><div class="text-[10px] uppercase tracking-wider text-rose-400 font-semibold mb-1">Python Error Traceback</div><pre class="console-output-pre text-rose-200">${escapeHtml(res.error)}</pre></div>`;
+      }
+
+      el.consoleStdoutBox.innerHTML = html;
+    } catch (err) {
+      el.consoleExecMeta.textContent = 'Error';
+      el.consoleStdoutBox.innerHTML = `<div class="bg-rose-950/60 border border-rose-500/40 rounded-lg p-2.5 text-rose-200">${escapeHtml(err.message)}</div>`;
+    } finally {
+      isExecutingPython = false;
+      el.btnRunCode.disabled = false;
+      el.btnSubmitGrade.disabled = false;
+    }
+  }
+
+  function openStudentSubmitModal() {
+    const q = getActiveQuestion();
+    if (!q) {
+      showToast('Please select a published question first.', 'warning');
+      return;
+    }
+    if (!pyodideReady) {
+      showToast('Python 3 runtime is not ready yet. Please wait.', 'warning');
+      return;
+    }
+    if (!q.test_cases || q.test_cases.length === 0) {
+      showToast('This question has no test cases configured.', 'warning');
+      return;
+    }
+
+    el.inputStudentName.value = state.lastStudent.name || '';
+    el.inputStudentClass.value = state.lastStudent.classNo || '';
+    el.modalStudentSubmit.classList.remove('hidden');
+    el.inputStudentName.focus();
+  }
+
+  async function submitAndGrade(studentName, classNo) {
+    const q = getActiveQuestion();
+    if (!q || isExecutingPython) return;
+
+    state.lastStudent = { name: studentName, classNo };
+    saveState();
+
+    const code = getEditorCode();
+    state.drafts[q.id] = code;
+
+    isExecutingPython = true;
+    el.btnRunCode.disabled = true;
+    el.btnSubmitGrade.disabled = true;
+    switchConsoleTab('results');
+
+    const total = q.test_cases.length;
+    el.panelConsoleResults.innerHTML = `
+      <div class="flex items-center gap-2 text-sm text-sky-300 py-6 justify-center">
+        <div class="w-4 h-4 border-2 border-sky-400 border-t-transparent rounded-full animate-spin"></div>
+        Running ${total} test cases...
+      </div>`;
+
+    const caseResults = [];
+    let passedCount = 0;
+
+    try {
+      for (let i = 0; i < total; i++) {
+        const tc = q.test_cases[i];
+        const execRes = await executePythonCode(code, tc.input || '', 3.0);
+        const normActual = normalizeOutput(execRes.stdout);
+        const normExpected = normalizeOutput(tc.expected_output);
+        const passed = execRes.ok && normActual === normExpected;
+
+        if (passed) passedCount++;
+
+        caseResults.push({
+          index: i + 1,
+          is_hidden: Boolean(tc.is_hidden),
+          input: tc.input,
+          expected_output: tc.expected_output,
+          actual_output: execRes.stdout,
+          ok: execRes.ok,
+          passed,
+          error: execRes.error || '',
+          error_type: execRes.error_type || '',
+          elapsed_ms: execRes.elapsed_ms
+        });
+      }
+
+      const score = total > 0 ? Math.round((passedCount / total) * 100) : 0;
+
+      // Save attempt to local gradebook
+      const attempt = {
+        id: generateId('sub'),
+        studentName,
+        classNo,
+        questionId: q.id,
+        questionTitle: q.title,
+        score,
+        passed: passedCount,
+        total,
+        timestamp: new Date().toISOString(),
+        code,
+        results: caseResults.map((r) => ({
+          index: r.index,
+          is_hidden: r.is_hidden,
+          passed: r.passed,
+          ok: r.ok,
+          error_type: r.error_type,
+          elapsed_ms: r.elapsed_ms
+        }))
+      };
+
+      state.gradebook.unshift(attempt);
+      saveState();
+
+      // Update UI badges & render detailed breakdown
+      el.resultsScorePill.classList.remove('hidden');
+      el.resultsScorePill.textContent = `${score}%`;
+      el.resultsScorePill.className = `px-1.5 py-0.2 rounded text-[10px] font-bold ${
+        score === 100
+          ? 'bg-emerald-500/20 text-emerald-300'
+          : score >= 50
+            ? 'bg-amber-500/20 text-amber-300'
+            : 'bg-rose-500/20 text-rose-300'
+      }`;
+
+      renderGradingResults(attempt, caseResults);
+      renderStudentProblem();
+      updateTeacherBadges();
+      showToast(`Submission saved to gradebook (${score}%)`, score === 100 ? 'success' : 'info');
+    } catch (err) {
+      el.panelConsoleResults.innerHTML = `<div class="bg-rose-950/60 border border-rose-500/40 rounded-lg p-3 text-xs text-rose-200">${escapeHtml(err.message)}</div>`;
+      showToast('Grading interrupted: ' + err.message, 'error');
+    } finally {
+      isExecutingPython = false;
+      el.btnRunCode.disabled = false;
+      el.btnSubmitGrade.disabled = false;
+    }
+  }
+
+  function renderGradingResults(attempt, caseResults) {
+    const allPassed = attempt.passed === attempt.total;
+    const bannerClass = allPassed
+      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+      : 'bg-amber-500/10 border-amber-500/30 text-amber-200';
+
+    const cardsHtml = caseResults
+      .map((c) => {
+        const statusBadge = c.passed
+          ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">PASS</span>'
+          : !c.ok
+            ? `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/30">${escapeHtml(c.error_type || 'ERROR')}</span>`
+            : '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/30">FAIL</span>';
+
+        if (c.is_hidden) {
+          return `
+            <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-semibold text-slate-300">Test Case #${c.index}</span>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-slate-400 border border-slate-700">Hidden</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="text-[11px] text-slate-500 font-mono">${c.elapsed_ms} ms</span>
+                  ${statusBadge}
+                </div>
+              </div>
+              ${
+                !c.ok && c.error
+                  ? `<div class="bg-rose-950/60 border border-rose-500/30 rounded p-2">
+                       <div class="text-[10px] uppercase text-rose-400 font-semibold mb-1">Python Traceback</div>
+                       <pre class="console-output-pre text-[11px] font-mono text-rose-200">${escapeHtml(c.error)}</pre>
+                     </div>`
+                  : `<p class="text-[11px] text-slate-500">Input and expected output are hidden for this test case.</p>`
+              }
+            </div>`;
+        }
+
+        return `
+          <div class="bg-slate-900 border ${c.passed ? 'border-emerald-800/40' : 'border-rose-800/50'} rounded-lg p-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-semibold text-slate-200">Test Case #${c.index}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] bg-sky-500/10 text-sky-300 border border-sky-500/20">Visible</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] text-slate-500 font-mono">${c.elapsed_ms} ms</span>
+                ${statusBadge}
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px] font-mono">
+              <div class="bg-slate-950 border border-slate-800 rounded p-2">
+                <div class="text-[10px] font-sans uppercase text-slate-500 mb-1">Input</div>
+                <pre class="console-output-pre text-slate-300">${escapeHtml(c.input || '(empty)')}</pre>
+              </div>
+              <div class="bg-slate-950 border border-slate-800 rounded p-2">
+                <div class="text-[10px] font-sans uppercase text-slate-500 mb-1">Expected Output</div>
+                <pre class="console-output-pre text-emerald-300">${escapeHtml(c.expected_output)}</pre>
+              </div>
+              <div class="bg-slate-950 border border-slate-800 rounded p-2">
+                <div class="text-[10px] font-sans uppercase text-slate-500 mb-1">Actual Output</div>
+                <pre class="console-output-pre ${c.passed ? 'text-emerald-300' : 'text-amber-300'}">${escapeHtml(c.actual_output || '(no stdout)')}</pre>
+              </div>
+            </div>
+
+            ${
+              !c.ok && c.error
+                ? `<div class="bg-rose-950/60 border border-rose-500/30 rounded p-2">
+                     <div class="text-[10px] uppercase text-rose-400 font-semibold mb-1">Python Traceback</div>
+                     <pre class="console-output-pre text-[11px] font-mono text-rose-200">${escapeHtml(c.error)}</pre>
+                   </div>`
+                : ''
+            }
+          </div>`;
+      })
+      .join('');
+
+    el.panelConsoleResults.innerHTML = `
+      <div class="rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-2 ${bannerClass}">
+        <div>
+          <div class="text-sm font-bold">
+            Score: ${attempt.score}% (${attempt.passed} / ${attempt.total} Test Cases Passed)
+          </div>
+          <div class="text-xs opacity-80">
+            Saved for ${escapeHtml(attempt.studentName)} (${escapeHtml(attempt.classNo)}) · ${escapeHtml(formatTimestamp(attempt.timestamp))}
+          </div>
+        </div>
+        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-black/25">
+          ${allPassed ? 'All Cases Passed!' : 'Review Failed Cases Below'}
+        </span>
+      </div>
+      <div class="space-y-2.5">${cardsHtml}</div>
+    `;
+  }
+
+  // --------------------------------------------------------------------------
+  // 10. AI QUESTION GENERATOR (STRICT STRUCTURED JSON + MOCK / LIVE HOOK)
+  // --------------------------------------------------------------------------
+
+  /**
+   * Validates that an AI-generated (or imported) question strictly matches the
+   * required JSON shape and stays within HKDSE ICT Core D syllabus rules.
+   */
+  function validateQuestionPayload(raw) {
+    if (!raw || typeof raw !== 'object') {
+      throw new Error('Generated payload is not a JSON object.');
+    }
+    const requiredStrings = [
+      'title',
+      'topic',
+      'description',
+      'input_spec',
+      'output_spec',
+      'sample_input',
+      'sample_output',
+      'starter_code'
+    ];
+    for (const field of requiredStrings) {
+      if (typeof raw[field] !== 'string' || raw[field].trim() === '') {
+        throw new Error(`Missing or empty string field: "${field}"`);
+      }
+    }
+    if (!ALLOWED_TOPICS.includes(raw.topic)) {
+      raw.topic = 'Combined';
+    }
+    if (!Array.isArray(raw.test_cases) || raw.test_cases.length === 0) {
+      throw new Error('Field "test_cases" must be a non-empty array.');
+    }
+
+    const sanitizedCases = raw.test_cases.map((tc, idx) => {
+      if (!tc || typeof tc.input !== 'string' || typeof tc.expected_output !== 'string') {
+        throw new Error(`Invalid test case at index ${idx}.`);
+      }
+      return {
+        input: tc.input,
+        expected_output: tc.expected_output,
+        is_hidden: Boolean(tc.is_hidden)
+      };
+    });
+
+    // Basic syllabus safety check on starter_code
+    const forbiddenPatterns = [/\bclass\s+\w+/, /\bimport\s+/, /\bopen\s*\(/];
+    for (const pat of forbiddenPatterns) {
+      if (pat.test(raw.starter_code)) {
+        throw new Error('Generated starter_code violated HKDSE ICT Core D syllabus constraints.');
+      }
+    }
+
+    return {
+      id: generateId('ai'),
+      title: raw.title.trim(),
+      topic: raw.topic,
+      status: 'Published',
+      isStarter: false,
+      description: raw.description.trim(),
+      input_spec: raw.input_spec.trim(),
+      output_spec: raw.output_spec.trim(),
+      sample_input: raw.sample_input,
+      sample_output: raw.sample_output,
+      starter_code: raw.starter_code,
+      solution_code: typeof raw.solution_code === 'string' ? raw.solution_code : '',
+      test_cases: sanitizedCases
+    };
+  }
+
+  /**
+   * ============================================================================
+   * HOW TO WIRE UP A REAL AI QUESTION GENERATOR ENDPOINT LATER:
+   * ============================================================================
+   * 1. Either configure an OpenAI-compatible endpoint in the UI Settings gear
+   *    button (stored in `state.aiConfig`), OR replace `callMockAIGenerator`
+   *    below with your own `fetch(...)` call to your serverless proxy / Gemini /
+   *    OpenAI endpoint.
+   * 2. Ensure the model returns ONLY strict JSON matching this exact shape:
+   *    {
+   *      "title": "...",
+   *      "topic": "1D Lists | For Loops | While Loops | Combined",
+   *      "description": "...",
+   *      "input_spec": "...",
+   *      "output_spec": "...",
+   *      "sample_input": "...",
+   *      "sample_output": "...",
+   *      "starter_code": "...",
+   *      "test_cases": [{ "input": "...", "expected_output": "...", "is_hidden": false }]
+   *    }
+   * 3. Enforce HKDSE ICT Compulsory Part D topics only in the system prompt
+   *    (1D lists, for/while loops, if/elif/else, basic strings, input/print;
+   *    NO recursion, OOP, dicts, sets, third-party libraries, or file I/O).
+   * ============================================================================
+   */
+  async function fetchQuestionFromAIEndpoint(topicFilter) {
+    const { endpoint, apiKey, model } = state.aiConfig || {};
+
+    // Path A: Real AI endpoint if configured by teacher in AI Settings modal
+    if (endpoint && endpoint.trim()) {
+      const targetTopic =
+        topicFilter === 'All'
+          ? 'any of: 1D Lists, For Loops, While Loops, Combined'
+          : topicFilter;
+
+      const systemPrompt =
+        'You are an HKDSE ICT Compulsory Part D Python question author. ' +
+        'Strictly use ONLY: 1D lists, for loops, while loops (including sentinel loops), if/elif/else, ' +
+        'logical operators (and/or/not), basic string operations (len/indexing/slicing), and input()/print(). ' +
+        'FORBIDDEN: recursion, classes/OOP, dictionaries, sets, advanced comprehensions, third-party libraries, file I/O. ' +
+        'Return ONLY valid JSON with keys: title, topic, description, input_spec, output_spec, sample_input, sample_output, starter_code, solution_code, test_cases (4-5 items with input, expected_output, is_hidden).';
+
+      const userPrompt = `Create one brand-new Hong Kong secondary school context Python coding problem for topic: ${targetTopic}. Ensure all test_cases expected_output values are 100% mathematically verified.`;
+
+      const headers = { 'Content-Type': 'application/json' };
+      if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+
+      const resp = await fetch(endpoint.trim(), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: model || 'gpt-4o-mini',
+          temperature: 0.7,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt }
+          ]
+        })
+      });
+
+      if (!resp.ok) {
+        throw new Error(`AI API returned HTTP ${resp.status}`);
+      }
+
+      const data = await resp.json();
+      const content = data?.choices?.[0]?.message?.content;
+      if (!content) throw new Error('Unexpected AI response format.');
+      return JSON.parse(content);
+    }
+
+    // Path B: Built-in Offline Mock AI Question Generator (zero backend required)
+    return callMockAIGenerator(topicFilter);
+  }
+
+  async function callMockAIGenerator(topicFilter) {
+    // Simulate realistic brief AI generation delay
+    await new Promise((r) => setTimeout(r, 450));
+
+    const existingTitles = new Set(state.questions.map((q) => q.title));
+    const pool =
+      topicFilter === 'All'
+        ? MOCK_AI_QUESTION_BANK
+        : MOCK_AI_QUESTION_BANK.filter((q) => q.topic === topicFilter);
+
+    // Prefer a question not already in state.questions
+    let candidate = pool.find((q) => !existingTitles.has(q.title));
+    if (!candidate) {
+      candidate = pool[mockBankCursor % pool.length];
+      mockBankCursor++;
+      // Clone and distinguish title if already present
+      const variantNum = state.questions.filter((q) => q.title.startsWith(candidate.title)).length + 1;
+      return {
+        ...JSON.parse(JSON.stringify(candidate)),
+        title: `${candidate.title} (Variant #${variantNum})`
+      };
+    }
+
+    return JSON.parse(JSON.stringify(candidate));
+  }
+
+  async function handleGenerateNewQuestion() {
+    const topicFilter = el.aiTopicSelect.value || 'All';
+    el.btnAiGenerate.disabled = true;
+    el.btnAiGenerateLabel.textContent = 'Generating...';
+
+    try {
+      const rawJson = await fetchQuestionFromAIEndpoint(topicFilter);
+      const newQuestion = validateQuestionPayload(rawJson);
+
+      state.questions.push(newQuestion);
+      state.activeQuestionId = newQuestion.id;
+      state.activeTeacherQuestionId = newQuestion.id;
+      if (state.studentTopicFilter !== 'All' && state.studentTopicFilter !== newQuestion.topic) {
+        state.studentTopicFilter = 'All';
+      }
+      saveState();
+
+      if (state.role === 'student') {
+        renderStudentProblem();
+      } else {
+        teacherEditingDraft = JSON.parse(JSON.stringify(newQuestion));
+        teacherFormDirty = false;
+        renderTeacherWorkspace();
+      }
+      updateTeacherBadges();
+
+      showToast(`Generated "${newQuestion.title}" [${newQuestion.topic}]`, 'success');
+    } catch (err) {
+      console.error('Question generation error:', err);
+      showToast(`Generation failed: ${err.message}`, 'error');
+    } finally {
+      el.btnAiGenerate.disabled = false;
+      el.btnAiGenerateLabel.textContent = 'Generate New Question';
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 11. TEACHER MODE: QUESTION MANAGER, TEST CASE BUILDER & GRADEBOOK
+  // --------------------------------------------------------------------------
+  function updateTeacherBadges() {
+    el.teacherQCount.textContent = state.questions.length;
+    el.teacherGbCount.textContent = state.gradebook.length;
+  }
+
+  function switchTeacherTab(tab) {
+    state.teacherTab = tab;
+    saveState();
+
+    if (tab === 'questions') {
+      el.tabTeacherQuestions.className =
+        'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-sky-600 text-white transition flex items-center gap-2';
+      el.tabTeacherGradebook.className =
+        'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white bg-slate-800/70 transition flex items-center gap-2';
+      el.teacherQuestionsPanel.classList.remove('hidden');
+      el.teacherGradebookPanel.classList.add('hidden');
+      renderTeacherQuestionManager();
+    } else {
+      el.tabTeacherGradebook.className =
+        'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-sky-600 text-white transition flex items-center gap-2';
+      el.tabTeacherQuestions.className =
+        'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white bg-slate-800/70 transition flex items-center gap-2';
+      el.teacherQuestionsPanel.classList.add('hidden');
+      el.teacherGradebookPanel.classList.remove('hidden');
+      renderGradebookView();
+    }
+  }
+
+  function renderTeacherWorkspace() {
+    updateTeacherBadges();
+    switchTeacherTab(state.teacherTab || 'questions');
+  }
+
+  function ensureTeacherDraft() {
+    let q = state.questions.find((item) => item.id === state.activeTeacherQuestionId);
+    if (!q && state.questions.length > 0) {
+      q = state.questions[0];
+      state.activeTeacherQuestionId = q.id;
+    }
+    if (!q) {
+      teacherEditingDraft = null;
+      return null;
+    }
+    if (!teacherEditingDraft || teacherEditingDraft.id !== q.id) {
+      teacherEditingDraft = JSON.parse(JSON.stringify(q));
+      teacherFormDirty = false;
+    }
+    return teacherEditingDraft;
+  }
+
+  function renderTeacherQuestionList() {
+    const query = (el.teacherSearchQ.value || '').trim().toLowerCase();
+    const list = state.questions.filter(
+      (q) =>
+        !query ||
+        q.title.toLowerCase().includes(query) ||
+        q.topic.toLowerCase().includes(query)
+    );
+
+    if (list.length === 0) {
+      el.teacherQuestionList.innerHTML = `<p class="text-xs text-slate-500 p-4 text-center">No matching questions.</p>`;
+      return;
+    }
+
+    el.teacherQuestionList.innerHTML = list
+      .map((q) => {
+        const isSelected = q.id === state.activeTeacherQuestionId;
+        const isPublished = q.status === 'Published';
+        return `
+          <div data-q-id="${escapeHtml(q.id)}"
+               class="teacher-q-card cursor-pointer rounded-xl border p-3 transition ${
+                 isSelected
+                   ? 'bg-sky-950/40 border-sky-500/60 shadow-sm'
+                   : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+               }">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h4 class="text-xs sm:text-sm font-semibold text-white truncate">${escapeHtml(q.title)}</h4>
+                <div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-medium border ${getTopicBadgeClass(q.topic)}">
+                    ${escapeHtml(q.topic)}
+                  </span>
+                  <span class="text-[11px] text-slate-400">${q.test_cases.length} cases</span>
+                </div>
+              </div>
+              <button type="button"
+                      data-action="toggle-status"
+                      data-id="${escapeHtml(q.id)}"
+                      title="Toggle Published / Draft"
+                      class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition ${
+                        isPublished
+                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
+                          : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
+                      }">
+                ${isPublished ? 'Published' : 'Draft'}
+              </button>
+            </div>
+            <div class="flex items-center justify-end gap-2 mt-2 pt-2 border-t border-slate-800/80 text-[11px]">
+              <button type="button" data-action="view-solution" data-id="${escapeHtml(q.id)}" class="text-amber-400 hover:text-amber-300 font-medium">Solution</button>
+              <span class="text-slate-700">·</span>
+              <button type="button" data-action="duplicate-q" data-id="${escapeHtml(q.id)}" class="text-sky-400 hover:text-sky-300 font-medium">Duplicate</button>
+              <span class="text-slate-700">·</span>
+              <button type="button" data-action="delete-q" data-id="${escapeHtml(q.id)}" class="text-rose-400 hover:text-rose-300 font-medium">Delete</button>
+            </div>
+          </div>`;
+      })
+      .join('');
+
+    // Wire events via delegation
+    el.teacherQuestionList.querySelectorAll('.teacher-q-card').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        const actionBtn = e.target.closest('[data-action]');
+        const qid = card.dataset.qId;
+        if (actionBtn) {
+          e.stopPropagation();
+          const action = actionBtn.dataset.action;
+          if (action === 'toggle-status') toggleQuestionStatus(qid);
+          else if (action === 'view-solution') {
+            const targetQ = state.questions.find((item) => item.id === qid);
+            if (targetQ) openSolutionModal(targetQ, 'teacher');
+          }
+          else if (action === 'duplicate-q') duplicateQuestion(qid);
+          else if (action === 'delete-q') deleteQuestion(qid);
+          return;
+        }
+        selectTeacherQuestion(qid);
+      });
+    });
+  }
+
+  function selectTeacherQuestion(qid) {
+    state.activeTeacherQuestionId = qid;
+    const q = state.questions.find((item) => item.id === qid);
+    teacherEditingDraft = q ? JSON.parse(JSON.stringify(q)) : null;
+    teacherFormDirty = false;
+    saveState();
+    renderTeacherQuestionManager();
+  }
+
+  function toggleQuestionStatus(qid) {
+    const q = state.questions.find((item) => item.id === qid);
+    if (!q) return;
+    q.status = q.status === 'Published' ? 'Draft' : 'Published';
+    if (teacherEditingDraft && teacherEditingDraft.id === qid) {
+      teacherEditingDraft.status = q.status;
+    }
+    saveState();
+    renderTeacherQuestionManager();
+    showToast(`Marked "${q.title}" as ${q.status}.`, 'info');
+  }
+
+  function duplicateQuestion(qid) {
+    const q = state.questions.find((item) => item.id === qid);
+    if (!q) return;
+    const copy = JSON.parse(JSON.stringify(q));
+    copy.id = generateId('q');
+    copy.title = `${q.title} (Copy)`;
+    copy.status = 'Draft';
+    copy.isStarter = false;
+    state.questions.push(copy);
+    state.activeTeacherQuestionId = copy.id;
+    teacherEditingDraft = JSON.parse(JSON.stringify(copy));
+    teacherFormDirty = false;
+    saveState();
+    updateTeacherBadges();
+    renderTeacherQuestionManager();
+    showToast('Question duplicated as Draft.', 'success');
+  }
+
+  async function deleteQuestion(qid) {
+    if (state.questions.length <= 1) {
+      showToast('At least 1 question must remain in the platform.', 'warning');
+      return;
+    }
+    const q = state.questions.find((item) => item.id === qid);
+    if (!q) return;
+    const ok = await showConfirm(
+      'Delete Question',
+      `Are you sure you want to delete "${q.title}"? Existing gradebook records will stay intact.`,
+      'Delete'
+    );
+    if (!ok) return;
+
+    state.questions = state.questions.filter((item) => item.id !== qid);
+    delete state.drafts[qid];
+    if (state.activeTeacherQuestionId === qid) {
+      state.activeTeacherQuestionId = state.questions[0]?.id || null;
+      teacherEditingDraft = null;
+    }
+    if (state.activeQuestionId === qid) {
+      state.activeQuestionId = getPublishedQuestions()[0]?.id || null;
+    }
+    saveState();
+    updateTeacherBadges();
+    renderTeacherQuestionManager();
+    showToast('Question deleted.', 'info');
+  }
+
+  function createBlankQuestion() {
+    const newQ = {
+      id: generateId('q'),
+      title: 'Untitled Core D Question',
+      topic: '1D Lists',
+      status: 'Draft',
+      isStarter: false,
+      description: 'Describe the Hong Kong school scenario and task requirements here.',
+      input_spec: 'Describe each line of input() here.',
+      output_spec: 'Describe the exact expected print() output here.',
+      sample_input: '3\n10\n20\n30',
+      sample_output: '60',
+      starter_code: '# HKDSE ICT Core D\nn = int(input())\n# TODO: Write your solution\n',
+      solution_code: '# HKDSE ICT Core D (Model Solution)\nn = int(input())\ntotal = 0\nfor i in range(n):\n    total += int(input())\nprint(total)\n',
+      test_cases: [
+        { input: '3\n10\n20\n30', expected_output: '60', is_hidden: false },
+        { input: '1\n5', expected_output: '5', is_hidden: true }
+      ]
+    };
+    state.questions.push(newQ);
+    state.activeTeacherQuestionId = newQ.id;
+    teacherEditingDraft = JSON.parse(JSON.stringify(newQ));
+    teacherFormDirty = false;
+    saveState();
+    updateTeacherBadges();
+    switchTeacherTab('questions');
+    showToast('Created new Draft question.', 'success');
+  }
+
+  function renderTeacherQuestionManager() {
+    renderTeacherQuestionList();
+    const draft = ensureTeacherDraft();
+
+    if (!draft) {
+      el.teacherEditorPane.innerHTML = `<p class="text-sm text-slate-400">Select or create a question to edit.</p>`;
+      return;
+    }
+
+    const testCasesRows = draft.test_cases
+      .map(
+        (tc, idx) => `
+      <tr class="border-b border-slate-800 align-top bg-slate-950/40">
+        <td class="p-2.5 text-xs font-mono text-slate-400 w-10">#${idx + 1}</td>
+        <td class="p-2.5">
+          <textarea data-tc-idx="${idx}" data-tc-field="input" rows="3"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-md p-2 font-mono text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-sky-500">${escapeHtml(tc.input)}</textarea>
+        </td>
+        <td class="p-2.5">
+          <textarea data-tc-idx="${idx}" data-tc-field="expected_output" rows="3"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-md p-2 font-mono text-xs text-emerald-300 focus:outline-none focus:ring-1 focus:ring-sky-500">${escapeHtml(tc.expected_output)}</textarea>
+        </td>
+        <td class="p-2.5 text-center w-20">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer mt-2">
+            <input type="checkbox" data-tc-idx="${idx}" data-tc-field="is_hidden" ${tc.is_hidden ? 'checked' : ''}
+                   class="rounded bg-slate-800 border-slate-600 text-sky-500 focus:ring-sky-500" />
+            <span class="text-xs text-slate-300">Hidden</span>
+          </label>
+        </td>
+        <td class="p-2.5 w-28">
+          <div class="flex items-center justify-end gap-1 mt-1">
+            <button type="button" data-tc-action="up" data-tc-idx="${idx}" ${idx === 0 ? 'disabled' : ''}
+                    title="Move Up"
+                    class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs disabled:opacity-30">↑</button>
+            <button type="button" data-tc-action="down" data-tc-idx="${idx}" ${idx === draft.test_cases.length - 1 ? 'disabled' : ''}
+                    title="Move Down"
+                    class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs disabled:opacity-30">↓</button>
+            <button type="button" data-tc-action="delete" data-tc-idx="${idx}"
+                    title="Delete Test Case"
+                    class="px-2 py-1 rounded bg-rose-950/70 hover:bg-rose-900 text-rose-300 text-xs">✕</button>
+          </div>
+        </td>
+      </tr>`
+      )
+      .join('');
+
+    el.teacherEditorPane.innerHTML = `
+      <div class="max-w-5xl mx-auto space-y-6">
+        <!-- Header & Save Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-white">Edit Question &amp; Test Cases</h2>
+            <p class="text-xs text-slate-400">
+              ${teacherFormDirty ? '<span class="text-amber-400 font-semibold">● Unsaved changes</span>' : 'All changes saved'}
+            </p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="btn-teacher-view-solution" type="button"
+                    class="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition">
+              View Solution
+            </button>
+            <button id="btn-teacher-preview" type="button"
+                    class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+              Open in Student Mode
+            </button>
+            <button id="btn-teacher-save-q" type="button"
+                    class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white shadow-sm transition">
+              Save Question
+            </button>
+          </div>
+        </div>
+
+        <!-- Metadata Row -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div class="md:col-span-2">
+            <label class="block text-xs font-medium text-slate-300 mb-1">Question Title</label>
+            <input id="tq-title" type="text" value="${escapeHtml(draft.title)}"
+                   class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Core D Topic</label>
+            <select id="tq-topic" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+              ${ALLOWED_TOPICS.map(
+                (t) => `<option value="${escapeHtml(t)}" ${draft.topic === t ? 'selected' : ''}>${escapeHtml(t)}</option>`
+              ).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Visibility Status</label>
+            <select id="tq-status" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+              <option value="Published" ${draft.status === 'Published' ? 'selected' : ''}>Published (Visible to Students)</option>
+              <option value="Draft" ${draft.status === 'Draft' ? 'selected' : ''}>Draft (Hidden from Students)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Problem Description -->
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Problem Description</label>
+          <textarea id="tq-description" rows="5"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500">${escapeHtml(draft.description)}</textarea>
+        </div>
+
+        <!-- I/O Specs -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Input Specification</label>
+            <textarea id="tq-input-spec" rows="3"
+                      class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs sm:text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500">${escapeHtml(draft.input_spec)}</textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Output Specification</label>
+            <textarea id="tq-output-spec" rows="3"
+                      class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs sm:text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500">${escapeHtml(draft.output_spec)}</textarea>
+          </div>
+        </div>
+
+        <!-- Sample I/O -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Sample Input</label>
+            <textarea id="tq-sample-input" rows="4"
+                      class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 font-mono text-xs text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500">${escapeHtml(draft.sample_input)}</textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Sample Output</label>
+            <textarea id="tq-sample-output" rows="4"
+                      class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 font-mono text-xs text-emerald-300 focus:outline-none focus:ring-2 focus:ring-sky-500">${escapeHtml(draft.sample_output)}</textarea>
+          </div>
+        </div>
+
+        <!-- Starter Code -->
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Starter Code Template (Python 3)</label>
+          <textarea id="tq-starter-code" rows="8" spellcheck="false"
+                    class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 font-mono text-xs text-sky-200 focus:outline-none focus:ring-2 focus:ring-sky-500">${escapeHtml(draft.starter_code)}</textarea>
+        </div>
+
+        <!-- Model Solution -->
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Model Solution (Python 3)</label>
+          <textarea id="tq-solution-code" rows="8" spellcheck="false" placeholder="# Write the reference Python 3 solution here..."
+                    class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 font-mono text-xs text-emerald-200 focus:outline-none focus:ring-2 focus:ring-emerald-500">${escapeHtml(draft.solution_code || '')}</textarea>
+        </div>
+
+        <!-- Test Case Builder Table -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+          <div class="px-4 py-3 bg-slate-800/60 border-b border-slate-800 flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-semibold text-white">Test Case Builder (${draft.test_cases.length})</h3>
+              <p class="text-[11px] text-slate-400">Add, edit, reorder, or mark test cases as hidden.</p>
+            </div>
+            <button id="btn-add-testcase" type="button"
+                    class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+              + Add Test Case
+            </button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-900 text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-800">
+                  <th class="p-2.5">#</th>
+                  <th class="p-2.5">Standard Input</th>
+                  <th class="p-2.5">Expected Output</th>
+                  <th class="p-2.5 text-center">Visibility</th>
+                  <th class="p-2.5 text-right">Reorder / Delete</th>
+                </tr>
+              </thead>
+              <tbody id="testcase-builder-tbody">
+                ${testCasesRows || '<tr><td colspan="5" class="p-4 text-center text-xs text-slate-500">No test cases yet. Click "+ Add Test Case".</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="flex justify-end pb-4">
+          <button id="btn-teacher-save-q-bottom" type="button"
+                  class="px-5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-sky-600 hover:bg-sky-500 text-white shadow-md transition">
+            Save Changes
+          </button>
+        </div>
+      </div>
+    `;
+
+    // Bind field listeners to keep teacherEditingDraft synced
+    const syncField = (id, key) => {
+      const node = document.getElementById(id);
+      if (!node) return;
+      node.addEventListener('input', () => {
+        teacherEditingDraft[key] = node.value;
+        teacherFormDirty = true;
+      });
+    };
+    syncField('tq-title', 'title');
+    syncField('tq-topic', 'topic');
+    syncField('tq-status', 'status');
+    syncField('tq-description', 'description');
+    syncField('tq-input-spec', 'input_spec');
+    syncField('tq-output-spec', 'output_spec');
+    syncField('tq-sample-input', 'sample_input');
+    syncField('tq-sample-output', 'sample_output');
+    syncField('tq-starter-code', 'starter_code');
+    syncField('tq-solution-code', 'solution_code');
+
+    // Allow Tab key inside starter & solution code textareas
+    const enableTabIndent = (id, key) => {
+      const textarea = document.getElementById(id);
+      textarea?.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const start = textarea.selectionStart;
+          const end = textarea.selectionEnd;
+          textarea.value =
+            textarea.value.substring(0, start) + '    ' + textarea.value.substring(end);
+          textarea.selectionStart = textarea.selectionEnd = start + 4;
+          teacherEditingDraft[key] = textarea.value;
+          teacherFormDirty = true;
+        }
+      });
+    };
+    enableTabIndent('tq-starter-code', 'starter_code');
+    enableTabIndent('tq-solution-code', 'solution_code');
+
+    // Test case inputs
+    const tbody = document.getElementById('testcase-builder-tbody');
+    tbody?.addEventListener('input', (e) => {
+      const idx = Number(e.target.dataset.tcIdx);
+      const field = e.target.dataset.tcField;
+      if (Number.isInteger(idx) && field && teacherEditingDraft.test_cases[idx]) {
+        teacherEditingDraft.test_cases[idx][field] =
+          e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+        teacherFormDirty = true;
+      }
+    });
+    tbody?.addEventListener('change', (e) => {
+      const idx = Number(e.target.dataset.tcIdx);
+      const field = e.target.dataset.tcField;
+      if (Number.isInteger(idx) && field === 'is_hidden' && teacherEditingDraft.test_cases[idx]) {
+        teacherEditingDraft.test_cases[idx].is_hidden = e.target.checked;
+        teacherFormDirty = true;
+      }
+    });
+
+    tbody?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tc-action]');
+      if (!btn) return;
+      const idx = Number(btn.dataset.tcIdx);
+      const action = btn.dataset.tcAction;
+      const cases = teacherEditingDraft.test_cases;
+
+      if (action === 'up' && idx > 0) {
+        [cases[idx - 1], cases[idx]] = [cases[idx], cases[idx - 1]];
+      } else if (action === 'down' && idx < cases.length - 1) {
+        [cases[idx], cases[idx + 1]] = [cases[idx + 1], cases[idx]];
+      } else if (action === 'delete') {
+        if (cases.length <= 1) {
+          showToast('A question must have at least 1 test case.', 'warning');
+          return;
+        }
+        cases.splice(idx, 1);
+      }
+      teacherFormDirty = true;
+      renderTeacherQuestionManager();
+    });
+
+    document.getElementById('btn-add-testcase')?.addEventListener('click', () => {
+      teacherEditingDraft.test_cases.push({
+        input: '',
+        expected_output: '',
+        is_hidden: false
+      });
+      teacherFormDirty = true;
+      renderTeacherQuestionManager();
+    });
+
+    const saveHandler = () => saveTeacherQuestion();
+    document.getElementById('btn-teacher-save-q')?.addEventListener('click', saveHandler);
+    document.getElementById('btn-teacher-save-q-bottom')?.addEventListener('click', saveHandler);
+    document.getElementById('btn-teacher-view-solution')?.addEventListener('click', () => {
+      openSolutionModal(teacherEditingDraft, 'teacher');
+    });
+
+    document.getElementById('btn-teacher-preview')?.addEventListener('click', () => {
+      if (teacherFormDirty) saveTeacherQuestion();
+      if (teacherEditingDraft.status !== 'Published') {
+        showToast('Question is currently Draft; publishing it so you can test in Student Mode.', 'info');
+        const q = state.questions.find((item) => item.id === teacherEditingDraft.id);
+        if (q) q.status = 'Published';
+      }
+      state.activeQuestionId = teacherEditingDraft.id;
+      saveState();
+      switchRole('student');
+    });
+  }
+
+  function saveTeacherQuestion() {
+    if (!teacherEditingDraft) return;
+    if (!teacherEditingDraft.title.trim()) {
+      showToast('Question title cannot be empty.', 'error');
+      return;
+    }
+    if (teacherEditingDraft.test_cases.length === 0) {
+      showToast('Please add at least 1 test case.', 'error');
+      return;
+    }
+
+    const idx = state.questions.findIndex((q) => q.id === teacherEditingDraft.id);
+    if (idx !== -1) {
+      state.questions[idx] = JSON.parse(JSON.stringify(teacherEditingDraft));
+      teacherFormDirty = false;
+      saveState();
+      renderTeacherQuestionManager();
+      showToast('Question and test cases saved!', 'success');
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // TEACHER GRADEBOOK VIEW
+  // --------------------------------------------------------------------------
+  function renderGradebookView() {
+    const all = state.gradebook;
+
+    // Populate Question filter dropdown preserving current value
+    const prevQFilter = el.gbFilterQuestion.value || 'ALL';
+    el.gbFilterQuestion.innerHTML = '<option value="ALL">All Questions</option>';
+    state.questions.forEach((q) => {
+      const opt = document.createElement('option');
+      opt.value = q.id;
+      opt.textContent = q.title;
+      if (q.id === prevQFilter) opt.selected = true;
+      el.gbFilterQuestion.appendChild(opt);
+    });
+
+    const studentFilter = (el.gbFilterStudent.value || '').trim().toLowerCase();
+    const questionFilter = el.gbFilterQuestion.value;
+
+    const filtered = all.filter((item) => {
+      const matchesStudent =
+        !studentFilter ||
+        item.studentName.toLowerCase().includes(studentFilter) ||
+        item.classNo.toLowerCase().includes(studentFilter);
+      const matchesQuestion = questionFilter === 'ALL' || item.questionId === questionFilter;
+      return matchesStudent && matchesQuestion;
+    });
+
+    // Compute KPIs across filtered or total
+    const totalAttempts = all.length;
+    const avgScore =
+      totalAttempts > 0
+        ? Math.round(all.reduce((sum, a) => sum + a.score, 0) / totalAttempts)
+        : 0;
+    const fullMarksCount = all.filter((a) => a.score === 100).length;
+    const uniqueStudents = new Set(
+      all.map((a) => `${a.studentName.trim().toLowerCase()}|${a.classNo.trim().toLowerCase()}`)
+    ).size;
+
+    el.gradebookKpis.innerHTML = `
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs text-slate-400">Total Attempts</div>
+        <div class="text-2xl font-bold text-white mt-1">${totalAttempts}</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs text-slate-400">Average Score</div>
+        <div class="text-2xl font-bold text-sky-400 mt-1">${avgScore}%</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs text-slate-400">100% Pass Submissions</div>
+        <div class="text-2xl font-bold text-emerald-400 mt-1">${fullMarksCount}</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs text-slate-400">Unique Students</div>
+        <div class="text-2xl font-bold text-violet-400 mt-1">${uniqueStudents}</div>
+      </div>
+    `;
+
+    if (filtered.length === 0) {
+      el.gradebookTableBody.innerHTML = `
+        <tr>
+          <td colspan="6" class="py-10 text-center text-slate-500 text-xs sm:text-sm">
+            ${all.length === 0 ? 'No student submissions recorded yet. Have a student click "Submit & Grade" in Student Mode.' : 'No submissions match your current filters.'}
+          </td>
+        </tr>`;
+      return;
+    }
+
+    el.gradebookTableBody.innerHTML = filtered
+      .map((entry) => {
+        const scoreBadge =
+          entry.score === 100
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+            : entry.score >= 50
+              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+              : 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+
+        return `
+          <tr class="hover:bg-slate-800/40 transition">
+            <td class="py-3 px-4 font-medium text-white">${escapeHtml(entry.studentName)}</td>
+            <td class="py-3 px-4 text-slate-300 font-mono text-xs">${escapeHtml(entry.classNo)}</td>
+            <td class="py-3 px-4 text-slate-200 max-w-xs truncate">${escapeHtml(entry.questionTitle)}</td>
+            <td class="py-3 px-4">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${scoreBadge}">
+                ${entry.score}% (${entry.passed}/${entry.total})
+              </span>
+            </td>
+            <td class="py-3 px-4 text-slate-400 text-xs whitespace-nowrap">${escapeHtml(formatTimestamp(entry.timestamp))}</td>
+            <td class="py-3 px-4 text-right">
+              <button type="button" data-inspect-id="${escapeHtml(entry.id)}"
+                      class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-medium border border-slate-700 transition">
+                Inspect Code
+              </button>
+            </td>
+          </tr>`;
+      })
+      .join('');
+
+    el.gradebookTableBody.querySelectorAll('[data-inspect-id]').forEach((btn) => {
+      btn.addEventListener('click', () => openInspectModal(btn.dataset.inspectId));
+    });
+  }
+
+  function openInspectModal(submissionId) {
+    const entry = state.gradebook.find((g) => g.id === submissionId);
+    if (!entry) return;
+
+    el.inspectTitle.textContent = `${entry.studentName} (${entry.classNo}) — ${entry.questionTitle}`;
+    el.inspectMeta.textContent = `Score: ${entry.score}% (${entry.passed}/${entry.total} passed) · ${formatTimestamp(entry.timestamp)}`;
+    el.inspectCodePre.textContent = entry.code || '# No code recorded';
+
+    el.inspectCasesList.innerHTML = (entry.results || [])
+      .map(
+        (r) => `
+      <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs">
+        <span class="text-slate-300">
+          Test Case #${r.index} ${r.is_hidden ? '(Hidden)' : '(Visible)'}
+        </span>
+        <div class="flex items-center gap-2">
+          <span class="text-slate-500 font-mono">${r.elapsed_ms ?? '-'} ms</span>
+          <span class="px-2 py-0.5 rounded text-[11px] font-semibold ${
+            r.passed ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
+          }">
+            ${r.passed ? 'PASS' : r.error_type || 'FAIL'}
+          </span>
+        </div>
+      </div>`
+      )
+      .join('');
+
+    el.modalInspectCode.classList.remove('hidden');
+  }
+
+  function exportGradebookCsv() {
+    if (state.gradebook.length === 0) {
+      showToast('Gradebook is empty.', 'warning');
+      return;
+    }
+    const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const header = ['Student Name', 'Class No', 'Question', 'Score (%)', 'Passed', 'Total', 'Timestamp'];
+    const rows = state.gradebook.map((g) =>
+      [
+        csvCell(g.studentName),
+        csvCell(g.classNo),
+        csvCell(g.questionTitle),
+        csvCell(g.score),
+        csvCell(g.passed),
+        csvCell(g.total),
+        csvCell(g.timestamp)
+      ].join(',')
+    );
+    const csvContent = [header.join(','), ...rows].join('\n');
+    downloadFile(csvContent, `hkdse-ict-gradebook-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv');
+    showToast('Gradebook exported as CSV.', 'success');
+  }
+
+  // --------------------------------------------------------------------------
+  // 11B. MODEL SOLUTION MODAL (STUDENT & TEACHER MODES)
+  // --------------------------------------------------------------------------
+  let activeSolutionQuestion = null;
+
+  function openSolutionModal(questionObj, sourceMode = 'student') {
+    if (!questionObj) return;
+    activeSolutionQuestion = questionObj;
+
+    el.solutionModalTitle.textContent = `Model Solution — ${questionObj.title}`;
+    el.solutionModalTopic.textContent = questionObj.topic || 'Core D';
+    el.solutionModalTopic.className = `px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getTopicBadgeClass(questionObj.topic)}`;
+
+    const hasSolution = Boolean(questionObj.solution_code && questionObj.solution_code.trim());
+    el.solutionCodePre.textContent = hasSolution
+      ? questionObj.solution_code
+      : '# No model solution has been added for this question yet.\n# Teachers can add one under Teacher Mode -> Model Solution.';
+
+    el.solutionVerifyBox.classList.add('hidden');
+    el.solutionVerifyBox.innerHTML = '';
+
+    el.btnVerifySolution.disabled = !hasSolution;
+    el.btnCopySolution.disabled = !hasSolution;
+
+    if (sourceMode === 'student' && hasSolution) {
+      el.btnLoadSolution.classList.remove('hidden');
+    } else {
+      el.btnLoadSolution.classList.add('hidden');
+    }
+
+    el.modalSolution.classList.remove('hidden');
+  }
+
+  async function copySolutionInModal() {
+    if (!activeSolutionQuestion?.solution_code) return;
+    try {
+      await navigator.clipboard.writeText(activeSolutionQuestion.solution_code);
+      showToast('Model solution copied to clipboard.', 'success');
+    } catch {
+      showToast('Could not copy automatically; please select and copy the code.', 'warning');
+    }
+  }
+
+  async function loadSolutionIntoEditor() {
+    if (!activeSolutionQuestion?.solution_code) return;
+    const currentCode = getEditorCode();
+    const starterCode = activeSolutionQuestion.starter_code || '';
+    if (currentCode.trim() && currentCode !== starterCode && currentCode !== activeSolutionQuestion.solution_code) {
+      const ok = await showConfirm(
+        'Load Model Solution',
+        'Replace your current code in the editor with the model solution?',
+        'Load Solution'
+      );
+      if (!ok) return;
+    }
+    setEditorCode(activeSolutionQuestion.solution_code);
+    state.drafts[activeSolutionQuestion.id] = activeSolutionQuestion.solution_code;
+    saveState();
+    el.modalSolution.classList.add('hidden');
+    showToast('Model solution loaded into editor.', 'info');
+  }
+
+  async function verifySolutionInModal() {
+    if (!activeSolutionQuestion?.solution_code) return;
+    if (!pyodideReady) {
+      showToast('Python 3 runtime is still loading. Please wait a moment.', 'warning');
+      return;
+    }
+    const cases = activeSolutionQuestion.test_cases || [];
+    if (cases.length === 0) {
+      showToast('No test cases found for this question.', 'warning');
+      return;
+    }
+
+    el.btnVerifySolution.disabled = true;
+    el.solutionVerifyBox.classList.remove('hidden');
+    el.solutionVerifyBox.className = 'rounded-lg border border-sky-500/30 bg-sky-950/30 p-3 text-xs text-sky-200';
+    el.solutionVerifyBox.textContent = `Running model solution against ${cases.length} test case(s)...`;
+
+    let passed = 0;
+    const details = [];
+    try {
+      for (let i = 0; i < cases.length; i++) {
+        const tc = cases[i];
+        const res = await executePythonCode(activeSolutionQuestion.solution_code, tc.input || '', 3.0);
+        const ok = res.ok && normalizeOutput(res.stdout) === normalizeOutput(tc.expected_output);
+        if (ok) passed++;
+        details.push(
+          `<div class="flex items-center justify-between py-0.5">
+             <span>Case #${i + 1} ${tc.is_hidden ? '(Hidden)' : '(Visible)'}</span>
+             <span class="font-semibold ${ok ? 'text-emerald-300' : 'text-rose-300'}">${ok ? 'PASS' : res.error_type || 'FAIL'} (${res.elapsed_ms} ms)</span>
+           </div>`
+        );
+      }
+
+      const allPass = passed === cases.length;
+      el.solutionVerifyBox.className = allPass
+        ? 'rounded-lg border border-emerald-500/30 bg-emerald-950/30 p-3 text-xs text-emerald-200 space-y-1'
+        : 'rounded-lg border border-rose-500/30 bg-rose-950/30 p-3 text-xs text-rose-200 space-y-1';
+      el.solutionVerifyBox.innerHTML =
+        `<div class="font-bold mb-1">Verification Result: ${passed} / ${cases.length} Test Cases Passed</div>` +
+        details.join('');
+    } catch (err) {
+      el.solutionVerifyBox.className = 'rounded-lg border border-rose-500/30 bg-rose-950/30 p-3 text-xs text-rose-200';
+      el.solutionVerifyBox.textContent = `Verification error: ${err.message}`;
+    } finally {
+      el.btnVerifySolution.disabled = false;
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 12. ROLE SWITCHING, EXPORT / IMPORT / RESET ALL DATA
+  // --------------------------------------------------------------------------
+  function switchRole(role) {
+    state.role = role;
+    saveState();
+
+    if (role === 'student') {
+      el.btnRoleStudent.className =
+        'px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-sky-600 text-white shadow-sm';
+      el.btnRoleTeacher.className =
+        'px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-slate-400 hover:text-white';
+      el.studentView.classList.remove('hidden');
+      el.teacherView.classList.add('hidden');
+      renderStudentProblem();
+      requestAnimationFrame(() => {
+        if (monacoEditor) monacoEditor.layout();
+      });
+    } else {
+      el.btnRoleTeacher.className =
+        'px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-sky-600 text-white shadow-sm';
+      el.btnRoleStudent.className =
+        'px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-slate-400 hover:text-white';
+      el.studentView.classList.add('hidden');
+      el.teacherView.classList.remove('hidden');
+      renderTeacherWorkspace();
+    }
+  }
+
+  function downloadFile(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportAllData() {
+    // Strip any API key before exporting platform state
+    const exportPayload = {
+      ...state,
+      aiConfig: { endpoint: state.aiConfig?.endpoint || '', apiKey: '', model: state.aiConfig?.model || '' },
+      exportedAt: new Date().toISOString()
+    };
+    const json = JSON.stringify(exportPayload, null, 2);
+    downloadFile(json, `hkdse-ict-core-d-backup-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+    showToast('Exported complete platform state as JSON.', 'success');
+  }
+
+  function handleImportFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const parsed = JSON.parse(e.target.result);
+        if (!parsed || !Array.isArray(parsed.questions) || parsed.questions.length === 0) {
+          throw new Error('Invalid backup file: missing "questions" array.');
+        }
+
+        const ok = await showConfirm(
+          'Import Platform Data',
+          `Import ${parsed.questions.length} question(s) and ${(parsed.gradebook || []).length} gradebook record(s)? This will replace your current local state.`,
+          'Import & Replace'
+        );
+        if (!ok) return;
+
+        const base = DEFAULT_STATE();
+        state = {
+          ...base,
+          ...parsed,
+          questions: parsed.questions,
+          gradebook: Array.isArray(parsed.gradebook) ? parsed.gradebook : [],
+          drafts: parsed.drafts && typeof parsed.drafts === 'object' ? parsed.drafts : {},
+          aiConfig: state.aiConfig // Keep current browser's AI credentials intact
+        };
+        teacherEditingDraft = null;
+        saveState();
+        switchRole(state.role || 'student');
+        showToast('Platform data imported successfully!', 'success');
+      } catch (err) {
+        showToast(`Import failed: ${err.message}`, 'error');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  async function handleResetAllData() {
+    const ok = await showConfirm(
+      'Reset All Platform Data',
+      'This will delete all custom questions, student code drafts, and gradebook records, restoring only the 3 built-in starter questions. This cannot be undone.',
+      'Reset Everything'
+    );
+    if (!ok) return;
+
+    localStorage.removeItem(STORAGE_KEY);
+    state = DEFAULT_STATE();
+    teacherEditingDraft = null;
+    teacherFormDirty = false;
+    saveState();
+    el.resultsScorePill.classList.add('hidden');
+    el.panelConsoleResults.innerHTML =
+      '<p class="text-slate-500 text-xs italic">Submit your solution using "Submit & Grade" to see test case results.</p>';
+    el.consoleStdoutBox.innerHTML =
+      '<p class="text-slate-500 italic">Click "Run with Sample / Custom Input" to execute your Python program.</p>';
+    switchRole('student');
+    showToast('Platform reset to initial 3 starter questions.', 'info');
+  }
+
+  // --------------------------------------------------------------------------
+  // 13. DESKTOP SPLIT-PANE RESIZERS
+  // --------------------------------------------------------------------------
+  function initSplitResizers() {
+    const vResizer = document.getElementById('vertical-resizer');
+    const hResizer = document.getElementById('horizontal-resizer');
+    const leftPane = document.getElementById('left-pane');
+    const editorPane = document.getElementById('editor-pane');
+    const rightPane = document.getElementById('right-pane');
+
+    if (vResizer && leftPane) {
+      let dragging = false;
+      vResizer.addEventListener('mousedown', () => {
+        dragging = true;
+        vResizer.classList.add('active');
+        document.body.style.cursor = 'col-resize';
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        const pct = Math.min(65, Math.max(25, (e.clientX / window.innerWidth) * 100));
+        leftPane.style.width = `${pct}%`;
+        if (monacoEditor) monacoEditor.layout();
+      });
+      window.addEventListener('mouseup', () => {
+        if (!dragging) return;
+        dragging = false;
+        vResizer.classList.remove('active');
+        document.body.style.cursor = '';
+      });
+    }
+
+    if (hResizer && editorPane && rightPane) {
+      let draggingH = false;
+      hResizer.addEventListener('mousedown', () => {
+        draggingH = true;
+        hResizer.classList.add('active');
+        document.body.style.cursor = 'row-resize';
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!draggingH) return;
+        const rect = rightPane.getBoundingClientRect();
+        const relY = e.clientY - rect.top;
+        const pct = Math.min(78, Math.max(25, (relY / rect.height) * 100));
+        editorPane.style.height = `${pct}%`;
+        if (monacoEditor) monacoEditor.layout();
+      });
+      window.addEventListener('mouseup', () => {
+        if (!draggingH) return;
+        draggingH = false;
+        hResizer.classList.remove('active');
+        document.body.style.cursor = '';
+      });
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 14. EVENT LISTENERS & SERVICE WORKER REGISTRATION
+  // --------------------------------------------------------------------------
+  function bindEvents() {
+    el.btnRetryPyodide.addEventListener('click', initPyodideRuntime);
+
+    // Role switching
+    el.btnRoleStudent.addEventListener('click', () => switchRole('student'));
+    el.btnRoleTeacher.addEventListener('click', () => switchRole('teacher'));
+
+    // Data controls
+    el.btnExportData.addEventListener('click', exportAllData);
+    el.inputImportFile.addEventListener('change', handleImportFile);
+    el.btnResetAll.addEventListener('click', handleResetAllData);
+
+    // AI Question Generator
+    el.btnAiGenerate.addEventListener('click', handleGenerateNewQuestion);
+    el.btnAiSettings.addEventListener('click', () => {
+      el.aiEndpointUrl.value = state.aiConfig?.endpoint || '';
+      el.aiApiKey.value = state.aiConfig?.apiKey || '';
+      el.aiModelName.value = state.aiConfig?.model || '';
+      el.modalAiSettings.classList.remove('hidden');
+    });
+    el.btnCloseAiSettings.addEventListener('click', () => el.modalAiSettings.classList.add('hidden'));
+    el.btnCancelAiSettings.addEventListener('click', () => el.modalAiSettings.classList.add('hidden'));
+    el.btnClearAiSettings.addEventListener('click', () => {
+      state.aiConfig = { endpoint: '', apiKey: '', model: '' };
+      saveState();
+      el.modalAiSettings.classList.add('hidden');
+      showToast('Reverted to built-in offline mock generator.', 'info');
+    });
+    el.formAiSettings.addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.aiConfig = {
+        endpoint: el.aiEndpointUrl.value.trim(),
+        apiKey: el.aiApiKey.value.trim(),
+        model: el.aiModelName.value.trim()
+      };
+      saveState();
+      el.modalAiSettings.classList.add('hidden');
+      showToast(
+        state.aiConfig.endpoint
+          ? 'Custom AI endpoint saved locally.'
+          : 'Using offline mock generator.',
+        'success'
+      );
+    });
+
+    // Student Mode controls
+    el.studentQuestionSelect.addEventListener('change', () => {
+      if (!el.studentQuestionSelect.value) return;
+      state.activeQuestionId = el.studentQuestionSelect.value;
+      saveState();
+      const q = getActiveQuestion();
+      if (q) el.consoleStdin.value = q.sample_input;
+      renderStudentProblem();
+    });
+
+    el.studentTopicPills.addEventListener('click', (e) => {
+      const btn = e.target.closest('.topic-pill');
+      if (!btn) return;
+      state.studentTopicFilter = btn.dataset.topic;
+      saveState();
+      renderStudentProblem();
+    });
+
+    el.btnFontDec.addEventListener('click', () => {
+      state.editorFontSize = Math.max(11, (state.editorFontSize || 14) - 1);
+      if (monacoEditor) monacoEditor.updateOptions({ fontSize: state.editorFontSize });
+      saveState();
+    });
+
+    el.btnFontInc.addEventListener('click', () => {
+      state.editorFontSize = Math.min(22, (state.editorFontSize || 14) + 1);
+      if (monacoEditor) monacoEditor.updateOptions({ fontSize: state.editorFontSize });
+      saveState();
+    });
+
+    el.btnResetCode.addEventListener('click', async () => {
+      const q = getActiveQuestion();
+      if (!q) return;
+      const ok = await showConfirm(
+        'Reset to Starter Code',
+        'Discard your current code for this question and restore the starter template?',
+        'Reset Code'
+      );
+      if (!ok) return;
+      delete state.drafts[q.id];
+      saveState();
+      setEditorCode(q.starter_code);
+      showToast('Editor reset to starter code.', 'info');
+    });
+
+    el.btnViewSolution.addEventListener('click', () => {
+      const q = getActiveQuestion();
+      if (!q) {
+        showToast('Please select a published question first.', 'warning');
+        return;
+      }
+      openSolutionModal(q, 'student');
+    });
+
+    el.btnCloseSolution.addEventListener('click', () => el.modalSolution.classList.add('hidden'));
+    el.modalSolution.addEventListener('click', (e) => {
+      if (e.target === el.modalSolution) el.modalSolution.classList.add('hidden');
+    });
+    el.btnCopySolution.addEventListener('click', copySolutionInModal);
+    el.btnVerifySolution.addEventListener('click', verifySolutionInModal);
+    el.btnLoadSolution.addEventListener('click', loadSolutionIntoEditor);
+
+    el.tabConsoleRun.addEventListener('click', () => switchConsoleTab('run'));
+    el.tabConsoleResults.addEventListener('click', () => switchConsoleTab('results'));
+
+    el.btnLoadSampleInput.addEventListener('click', () => {
+      const q = getActiveQuestion();
+      if (q) {
+        el.consoleStdin.value = q.sample_input;
+        showToast('Sample input loaded.', 'info');
+      }
+    });
+    el.btnClearInput.addEventListener('click', () => {
+      el.consoleStdin.value = '';
+    });
+
+    el.btnRunCode.addEventListener('click', runWithCustomInput);
+    el.btnSubmitGrade.addEventListener('click', openStudentSubmitModal);
+
+    // Student Submit Modal
+    el.btnCloseSubmitModal.addEventListener('click', () => el.modalStudentSubmit.classList.add('hidden'));
+    el.btnCancelSubmitModal.addEventListener('click', () => el.modalStudentSubmit.classList.add('hidden'));
+    el.formStudentSubmit.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = el.inputStudentName.value.trim();
+      const classNo = el.inputStudentClass.value.trim();
+      if (!name || !classNo) return;
+      el.modalStudentSubmit.classList.add('hidden');
+      submitAndGrade(name, classNo);
+    });
+
+    // Teacher Mode controls
+    el.tabTeacherQuestions.addEventListener('click', () => switchTeacherTab('questions'));
+    el.tabTeacherGradebook.addEventListener('click', () => switchTeacherTab('gradebook'));
+    el.btnTeacherNewQ.addEventListener('click', createBlankQuestion);
+    el.teacherSearchQ.addEventListener('input', renderTeacherQuestionList);
+
+    el.gbFilterStudent.addEventListener('input', renderGradebookView);
+    el.gbFilterQuestion.addEventListener('change', renderGradebookView);
+    el.btnExportCsv.addEventListener('click', exportGradebookCsv);
+    el.btnClearGradebook.addEventListener('click', async () => {
+      if (state.gradebook.length === 0) return;
+      const ok = await showConfirm(
+        'Clear Gradebook',
+        `Delete all ${state.gradebook.length} recorded student submission(s)? Questions will not be affected.`,
+        'Clear Gradebook'
+      );
+      if (!ok) return;
+      state.gradebook = [];
+      saveState();
+      updateTeacherBadges();
+      renderGradebookView();
+      showToast('Gradebook cleared.', 'info');
+    });
+
+    el.btnCloseInspect.addEventListener('click', () => el.modalInspectCode.classList.add('hidden'));
+    el.modalInspectCode.addEventListener('click', (e) => {
+      if (e.target === el.modalInspectCode) el.modalInspectCode.classList.add('hidden');
+    });
+  }
+
+  function registerOfflineServiceWorker() {
+    if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+      navigator.serviceWorker
+        .register('./sw.js')
+        .catch((err) => console.warn('Service worker registration skipped:', err));
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 15. BOOTSTRAP APPLICATION
+  // --------------------------------------------------------------------------
+  function bootstrap() {
+    bindEvents();
+    initSplitResizers();
+    initMonacoEditor();
+    switchRole(state.role || 'student');
+    initPyodideRuntime();
+    registerOfflineServiceWorker();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootstrap);
+  } else {
+    bootstrap();
+  }
+})();

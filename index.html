@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HKDSE ICT Core D – Python Practice Platform</title>
+
+  <!-- Tailwind CSS v3 Play CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            slate: {
+              850: '#151e2e',
+              950: '#0b1120',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Custom IDE Styles -->
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- Pyodide (Latest Stable v0.29.3) -->
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.js"></script>
+
+  <!-- Monaco Editor AMD Loader (v0.58.0) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.58.0/min/vs/loader.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 flex flex-col h-screen overflow-hidden select-none">
+
+  <!-- =====================================================================
+       TOP NAVIGATION BAR
+       ===================================================================== -->
+  <header class="h-14 bg-slate-900 border-b border-slate-800 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-30">
+    <!-- Brand & Pyodide Runtime Status -->
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-md shadow-sky-950/60 font-mono font-bold text-white text-sm">
+          Py
+        </div>
+        <div class="leading-tight hidden sm:block">
+          <h1 class="text-sm font-semibold text-white tracking-tight">HKDSE ICT Core D</h1>
+          <p class="text-[11px] text-slate-400">Python 3 Practice Platform</p>
+        </div>
+      </div>
+
+      <!-- Pyodide Status Pill -->
+      <div id="pyodide-status-pill"
+           class="flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/10 text-amber-300 border border-amber-500/30 whitespace-nowrap"
+           title="In-browser Python 3 WebAssembly runtime status">
+        <span id="pyodide-status-dot" class="w-2 h-2 rounded-full bg-amber-400 pulse-dot"></span>
+        <span id="pyodide-status-text">Loading Python 3...</span>
+        <button id="btn-retry-pyodide" class="hidden underline hover:text-white ml-1" type="button">Retry</button>
+      </div>
+    </div>
+
+    <!-- Center: Role Switcher (Student Mode vs Teacher Mode) -->
+    <div class="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800 shrink-0" role="tablist" aria-label="Role Switcher">
+      <button id="btn-role-student"
+              type="button"
+              class="px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-sky-600 text-white shadow-sm">
+        <svg class="w-4 h-4 hidden sm:inline" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+        </svg>
+        Student Mode
+      </button>
+      <button id="btn-role-teacher"
+              type="button"
+              class="px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-slate-400 hover:text-white">
+        <svg class="w-4 h-4 hidden sm:inline" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+        </svg>
+        Teacher Mode
+      </button>
+    </div>
+
+    <!-- Right: Data Controls (Export / Import / Reset) -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btn-export-data"
+              type="button"
+              title="Export all questions, drafts & gradebook as JSON"
+              class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span class="hidden md:inline">Export All Data</span>
+      </button>
+
+      <label for="input-import-file"
+             title="Import platform state from JSON file"
+             class="cursor-pointer px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        <span class="hidden md:inline">Import Data</span>
+      </label>
+      <input id="input-import-file" type="file" accept=".json,application/json" class="hidden" />
+
+      <button id="btn-reset-all"
+              type="button"
+              title="Reset all data to initial 3 starter questions"
+              class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 border border-rose-800/60 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+        </svg>
+        <span class="hidden lg:inline">Reset All Data</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       SUB-BAR: AI QUESTION GENERATOR + SYLLABUS BADGE
+       Visible in both modes so teachers & students can generate Core D questions
+       ===================================================================== -->
+  <div class="bg-slate-900/70 border-b border-slate-800 px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center gap-2 text-xs text-slate-400">
+      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 font-medium">
+        Syllabus: HKDSE ICT Compulsory Part D
+      </span>
+      <span class="hidden xl:inline text-slate-500">
+        1D Lists · for/while Loops · if/elif/else · Basic Strings · input()/print()
+      </span>
+    </div>
+
+    <!-- AI Question Generator Controls -->
+    <div class="flex items-center gap-2 flex-wrap">
+      <label for="ai-topic-select" class="text-xs text-slate-400 font-medium">Topic:</label>
+      <select id="ai-topic-select"
+              class="bg-slate-800 border border-slate-700 text-slate-200 text-xs rounded-md px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500">
+        <option value="All">All Topics</option>
+        <option value="1D Lists">1D Lists</option>
+        <option value="For Loops">For Loops</option>
+        <option value="While Loops">While Loops</option>
+        <option value="Combined">Combined</option>
+      </select>
+
+      <button id="btn-ai-generate"
+              type="button"
+              class="px-3 py-1.5 rounded-md text-xs font-semibold bg-gradient-to-r from-violet-600 to-sky-600 hover:from-violet-500 hover:to-sky-500 text-white shadow-sm shadow-violet-950/50 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+        <span id="btn-ai-generate-label">Generate New Question</span>
+      </button>
+
+      <button id="btn-ai-settings"
+              type="button"
+              title="Configure optional real AI API endpoint"
+              class="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 border border-slate-700 transition">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       STUDENT MODE WORKSPACE
+       ===================================================================== -->
+  <main id="student-mode-view" class="student-workspace flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0">
+
+    <!-- LEFT PANEL: Question Selector + Problem Statement -->
+    <section id="left-pane" class="w-full lg:w-[42%] bg-slate-900/50 border-r border-slate-800 flex flex-col min-h-0 select-text">
+      <!-- Question Selector & Filter Strip -->
+      <div class="p-3 bg-slate-900 border-b border-slate-800 space-y-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <label for="student-question-select" class="text-xs font-semibold text-slate-400 uppercase tracking-wider shrink-0">
+            Problem:
+          </label>
+          <select id="student-question-select"
+                  class="flex-1 min-w-0 bg-slate-800 border border-slate-700 text-white text-sm font-medium rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500">
+          </select>
+        </div>
+
+        <!-- Topic Filter Pills -->
+        <div id="student-topic-pills" class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" data-topic="All" class="topic-pill px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-600 text-white">All</button>
+          <button type="button" data-topic="1D Lists" class="topic-pill px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">1D Lists</button>
+          <button type="button" data-topic="For Loops" class="topic-pill px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">For Loops</button>
+          <button type="button" data-topic="While Loops" class="topic-pill px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">While Loops</button>
+          <button type="button" data-topic="Combined" class="topic-pill px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Combined</button>
+        </div>
+      </div>
+
+      <!-- Problem Statement Content -->
+      <div id="problem-statement-body" class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+        <!-- Populated dynamically by renderStudentProblem() -->
+      </div>
+    </section>
+
+    <!-- VERTICAL RESIZER -->
+    <div id="vertical-resizer" class="resizer-vertical hidden lg:block" title="Drag to resize panels"></div>
+
+    <!-- RIGHT PANEL: Top Monaco Editor + Bottom Console -->
+    <section id="right-pane" class="flex-1 flex flex-col min-w-0 min-h-0 bg-slate-950">
+
+      <!-- TOP-RIGHT: Monaco Editor -->
+      <div id="editor-pane" class="h-[56%] flex flex-col min-h-[220px] border-b border-slate-800">
+        <!-- Editor Toolbar -->
+        <div class="h-10 bg-slate-900 border-b border-slate-800 px-3 flex items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-mono font-semibold text-sky-400 bg-sky-500/10 border border-sky-500/20 px-2 py-0.5 rounded">
+              main.py
+            </span>
+            <span id="editor-autosave-badge" class="text-[11px] text-slate-500 hidden sm:inline">Saved locally</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="hidden sm:flex items-center bg-slate-800 rounded border border-slate-700">
+              <button id="btn-font-dec" type="button" class="px-2 py-0.5 text-xs text-slate-300 hover:text-white" title="Decrease font size">A-</button>
+              <span class="text-slate-600 text-xs">|</span>
+              <button id="btn-font-inc" type="button" class="px-2 py-0.5 text-xs text-slate-300 hover:text-white" title="Increase font size">A+</button>
+            </div>
+
+            <button id="btn-view-solution"
+                    type="button"
+                    title="View model Python 3 solution for this question"
+                    class="px-2.5 py-1 rounded text-xs font-medium bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition flex items-center gap-1">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+              </svg>
+              View Solution
+            </button>
+
+            <button id="btn-reset-code"
+                    type="button"
+                    class="px-2.5 py-1 rounded text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition flex items-center gap-1">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              Reset to Starter Code
+            </button>
+          </div>
+        </div>
+
+        <!-- Monaco Host -->
+        <div class="relative flex-1 min-h-0 bg-[#1e1e1e]">
+          <div id="monaco-loading-overlay" class="absolute inset-0 flex items-center justify-center bg-slate-900 text-slate-400 text-sm z-10">
+            <div class="flex items-center gap-2.5">
+              <div class="w-4 h-4 border-2 border-sky-500 border-t-transparent rounded-full animate-spin"></div>
+              Loading Monaco Code Editor...
+            </div>
+          </div>
+          <div id="monaco-editor-container"></div>
+          <!-- Fallback textarea shown only if Monaco fails offline before caching -->
+          <textarea id="fallback-code-editor"
+                    class="hidden w-full h-full bg-[#1e1e1e] text-slate-100 font-mono text-sm p-4 focus:outline-none resize-none"
+                    spellcheck="false"></textarea>
+        </div>
+      </div>
+
+      <!-- HORIZONTAL RESIZER -->
+      <div id="horizontal-resizer" class="resizer-horizontal hidden lg:block" title="Drag to resize editor and console"></div>
+
+      <!-- BOTTOM-RIGHT: Interactive Console & Grading -->
+      <div id="console-pane" class="flex-1 flex flex-col min-h-[200px] bg-slate-950 select-text">
+        <!-- Console Action Bar -->
+        <div class="bg-slate-900 border-b border-slate-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <!-- Tabs -->
+          <div class="flex items-center gap-1">
+            <button id="tab-console-run"
+                    type="button"
+                    class="px-3 py-1 rounded-md text-xs font-semibold bg-slate-800 text-sky-400 border border-slate-700">
+              Console (Run)
+            </button>
+            <button id="tab-console-results"
+                    type="button"
+                    class="px-3 py-1 rounded-md text-xs font-semibold text-slate-400 hover:text-white border border-transparent flex items-center gap-1.5">
+              Test Results
+              <span id="results-score-pill" class="hidden px-1.5 py-0.2 rounded text-[10px] font-bold"></span>
+            </button>
+          </div>
+
+          <!-- Run & Submit Buttons -->
+          <div class="flex items-center gap-2">
+            <button id="btn-run-code"
+                    type="button"
+                    title="Run code with Sample/Custom Input (Ctrl+Enter)"
+                    class="px-3 py-1.5 rounded-md text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 transition flex items-center gap-1.5 disabled:opacity-50">
+              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+              </svg>
+              Run with Sample / Custom Input
+            </button>
+
+            <button id="btn-submit-grade"
+                    type="button"
+                    title="Run all test cases and save score to gradebook (Ctrl+Shift+Enter)"
+                    class="px-3.5 py-1.5 rounded-md text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-950/50 transition flex items-center gap-1.5 disabled:opacity-50">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Submit &amp; Grade
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab 1: Interactive Console (Input + Output) -->
+        <div id="panel-console-run" class="flex-1 grid grid-cols-1 md:grid-cols-2 min-h-0 overflow-hidden">
+          <!-- Custom Input Box -->
+          <div class="flex flex-col border-b md:border-b-0 md:border-r border-slate-800 min-h-0">
+            <div class="px-3 py-1.5 bg-slate-900/60 border-b border-slate-800/80 flex items-center justify-between shrink-0">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Standard Input (stdin)
+              </span>
+              <div class="flex items-center gap-2">
+                <button id="btn-load-sample-input" type="button" class="text-[11px] text-sky-400 hover:text-sky-300 font-medium">
+                  Load Sample Input
+                </button>
+                <button id="btn-clear-input" type="button" class="text-[11px] text-slate-400 hover:text-slate-200">
+                  Clear
+                </button>
+              </div>
+            </div>
+            <textarea id="console-stdin"
+                      class="flex-1 w-full bg-slate-950 text-slate-200 font-mono text-xs p-3 focus:outline-none resize-none"
+                      placeholder="Enter multi-line input here (each input() call reads one line)..."></textarea>
+          </div>
+
+          <!-- Output / Traceback Display -->
+          <div class="flex flex-col min-h-0">
+            <div class="px-3 py-1.5 bg-slate-900/60 border-b border-slate-800/80 flex items-center justify-between shrink-0">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Program Output (stdout / errors)
+              </span>
+              <span id="console-exec-meta" class="text-[11px] text-slate-500 font-mono">Ready</span>
+            </div>
+            <div id="console-stdout-box" class="flex-1 overflow-y-auto p-3 bg-slate-950 font-mono text-xs space-y-2">
+              <p class="text-slate-500 italic">Click "Run with Sample / Custom Input" to execute your Python program.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Grading & Test Case Results -->
+        <div id="panel-console-results" class="hidden flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 bg-slate-950">
+          <p class="text-slate-500 text-xs italic">Submit your solution using "Submit &amp; Grade" to see test case results.</p>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- =====================================================================
+       TEACHER MODE WORKSPACE
+       ===================================================================== -->
+  <main id="teacher-mode-view" class="hidden flex-1 flex flex-col overflow-hidden min-h-0 bg-slate-950 select-text">
+    <!-- Teacher Sub-Navigation -->
+    <div class="bg-slate-900/90 border-b border-slate-800 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div class="flex items-center gap-2">
+        <button id="tab-teacher-questions"
+                type="button"
+                class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-sky-600 text-white transition flex items-center gap-2">
+          Question Manager
+          <span id="teacher-q-count" class="px-1.5 py-0.5 rounded-full text-[11px] bg-sky-800/80 text-sky-100">3</span>
+        </button>
+        <button id="tab-teacher-gradebook"
+                type="button"
+                class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white bg-slate-800/70 transition flex items-center gap-2">
+          Gradebook
+          <span id="teacher-gb-count" class="px-1.5 py-0.5 rounded-full text-[11px] bg-slate-700 text-slate-300">0</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btn-teacher-new-q"
+                type="button"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+          </svg>
+          Create Blank Question
+        </button>
+      </div>
+    </div>
+
+    <!-- TEACHER TAB 1: QUESTION MANAGER + TEST CASE BUILDER -->
+    <div id="teacher-questions-panel" class="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0">
+      <!-- Left Column: Question List -->
+      <aside class="w-full lg:w-80 xl:w-96 border-b lg:border-b-0 lg:border-r border-slate-800 bg-slate-900/40 flex flex-col max-h-64 lg:max-h-none shrink-0">
+        <div class="p-3 border-b border-slate-800 space-y-2 shrink-0">
+          <input id="teacher-search-q"
+                 type="text"
+                 placeholder="Search questions..."
+                 class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div id="teacher-question-list" class="flex-1 overflow-y-auto p-2 space-y-2">
+          <!-- Populated dynamically -->
+        </div>
+      </aside>
+
+      <!-- Right Column: Question Editor & Test Case Builder -->
+      <section id="teacher-editor-pane" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+        <!-- Populated dynamically -->
+      </section>
+    </div>
+
+    <!-- TEACHER TAB 2: GRADEBOOK VIEW -->
+    <div id="teacher-gradebook-panel" class="hidden flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+      <!-- Summary KPIs -->
+      <div id="gradebook-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Filters & Actions -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2 flex-1">
+          <input id="gb-filter-student"
+                 type="text"
+                 placeholder="Filter by student name or class..."
+                 class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 w-56" />
+          <select id="gb-filter-question"
+                  class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500 max-w-xs">
+            <option value="ALL">All Questions</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="btn-export-csv"
+                  type="button"
+                  class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition">
+            Export CSV
+          </button>
+          <button id="btn-clear-gradebook"
+                  type="button"
+                  class="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-950/70 hover:bg-rose-900 text-rose-300 border border-rose-800/60 transition">
+            Clear Gradebook
+          </button>
+        </div>
+      </div>
+
+      <!-- Gradebook Table -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-800/80 text-slate-300 border-b border-slate-700 text-xs uppercase tracking-wider">
+                <th class="py-3 px-4">Student Name</th>
+                <th class="py-3 px-4">Class No.</th>
+                <th class="py-3 px-4">Question</th>
+                <th class="py-3 px-4">Score</th>
+                <th class="py-3 px-4">Timestamp</th>
+                <th class="py-3 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="gradebook-table-body" class="divide-y divide-slate-800">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- =====================================================================
+       MODALS
+       ===================================================================== -->
+
+  <!-- Modal 1: Student Info Prompt (Before Saving Submission) -->
+  <div id="modal-student-submit" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-semibold text-white">Submit &amp; Save to Gradebook</h3>
+        <button id="btn-close-submit-modal" type="button" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
+      </div>
+      <p class="text-xs text-slate-400">
+        Your Python code will be graded against all test cases (visible &amp; hidden) and recorded in the local gradebook.
+      </p>
+      <form id="form-student-submit" class="space-y-3">
+        <div>
+          <label for="input-student-name" class="block text-xs font-medium text-slate-300 mb-1">Student Name *</label>
+          <input id="input-student-name" type="text" required placeholder="e.g. Chan Tai Man"
+                 class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div>
+          <label for="input-student-class" class="block text-xs font-medium text-slate-300 mb-1">Class &amp; Class Number *</label>
+          <input id="input-student-class" type="text" required placeholder="e.g. 5A - 12"
+                 class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button id="btn-cancel-submit-modal" type="button" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300">
+            Cancel
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">
+            Grade &amp; Save Attempt
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 2: Generic Confirmation Dialog -->
+  <div id="modal-confirm" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <h3 id="confirm-title" class="text-base font-semibold text-white">Confirm Action</h3>
+      <p id="confirm-message" class="text-xs sm:text-sm text-slate-300 leading-relaxed"></p>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button id="btn-confirm-cancel" type="button" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300">
+          Cancel
+        </button>
+        <button id="btn-confirm-ok" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white">
+          Confirm
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: Gradebook Submission Code Inspector -->
+  <div id="modal-inspect-code" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl">
+      <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 id="inspect-title" class="text-sm sm:text-base font-semibold text-white">Submission Details</h3>
+          <p id="inspect-meta" class="text-xs text-slate-400 mt-0.5"></p>
+        </div>
+        <button id="btn-close-inspect" type="button" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="flex-1 overflow-y-auto p-5 space-y-4">
+        <div>
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Submitted Python Code</h4>
+          <pre id="inspect-code-pre" class="bg-slate-950 border border-slate-800 rounded-lg p-3.5 font-mono text-xs text-sky-200 overflow-x-auto"></pre>
+        </div>
+        <div>
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Test Case Summary</h4>
+          <div id="inspect-cases-list" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Optional AI Endpoint Settings -->
+  <div id="modal-ai-settings" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-lg w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-semibold text-white">AI Question Generator Settings</h3>
+        <button id="btn-close-ai-settings" type="button" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
+      </div>
+      <div class="text-xs text-slate-300 bg-slate-800/80 border border-slate-700 rounded-lg p-3 leading-relaxed">
+        By default, <strong>Generate New Question</strong> uses the built-in offline HKDSE ICT Core D question bank so the platform works 100% offline.
+        Optionally, you can configure an OpenAI-compatible chat completions endpoint below (stored only in your browser's <code>localStorage</code> and excluded from exports).
+      </div>
+      <form id="form-ai-settings" class="space-y-3">
+        <div>
+          <label for="ai-endpoint-url" class="block text-xs font-medium text-slate-300 mb-1">API Endpoint URL (leave blank for offline mock)</label>
+          <input id="ai-endpoint-url" type="url" placeholder="e.g. https://api.openai.com/v1/chat/completions"
+                 class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="ai-api-key" class="block text-xs font-medium text-slate-300 mb-1">API Key</label>
+            <input id="ai-api-key" type="password" placeholder="sk-..."
+                   class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+          <div>
+            <label for="ai-model-name" class="block text-xs font-medium text-slate-300 mb-1">Model Name</label>
+            <input id="ai-model-name" type="text" placeholder="e.g. gpt-4o-mini"
+                   class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+        </div>
+        <div class="flex items-center justify-between pt-2">
+          <button id="btn-clear-ai-settings" type="button" class="text-xs text-rose-400 hover:text-rose-300">Use Offline Mock Only</button>
+          <div class="flex gap-2">
+            <button id="btn-cancel-ai-settings" type="button" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300">Cancel</button>
+            <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white">Save Settings</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 5: Model Solution Viewer -->
+  <div id="modal-solution" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl">
+      <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h3 id="solution-modal-title" class="text-sm sm:text-base font-semibold text-white truncate">Model Solution</h3>
+            <span id="solution-modal-topic" class="px-2 py-0.5 rounded-full text-[10px] font-semibold border"></span>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5">HKDSE ICT Compulsory Part D reference solution (Python 3)</p>
+        </div>
+        <button id="btn-close-solution" type="button" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-5 space-y-4">
+        <pre id="solution-code-pre" class="bg-slate-950 border border-slate-800 rounded-lg p-4 font-mono text-xs sm:text-sm text-emerald-200 overflow-x-auto leading-relaxed"></pre>
+        <div id="solution-verify-box" class="hidden rounded-lg border p-3 text-xs space-y-1.5"></div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 rounded-b-xl">
+        <button id="btn-verify-solution" type="button"
+                class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition">
+          Test Solution Against All Cases
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="btn-copy-solution" type="button"
+                  class="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            Copy Code
+          </button>
+          <button id="btn-load-solution" type="button"
+                  class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white transition">
+            Load into Editor
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Stack -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Application Script -->
+  <script src="app.js"></script>
+</body>
+</html>
