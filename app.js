@@ -906,8 +906,10 @@
 
     // Teacher Mode
     tabTeacherQuestions: document.getElementById('tab-teacher-questions'),
+    tabTeacherAi: document.getElementById('tab-teacher-ai'),
     tabTeacherGradebook: document.getElementById('tab-teacher-gradebook'),
     teacherQCount: document.getElementById('teacher-q-count'),
+    teacherAiQCount: document.getElementById('teacher-ai-q-count'),
     teacherGbCount: document.getElementById('teacher-gb-count'),
     btnTeacherNewQ: document.getElementById('btn-teacher-new-q'),
     btnPublishLive: document.getElementById('btn-publish-live'),
@@ -916,7 +918,6 @@
     teacherQuestionsPanel: document.getElementById('teacher-questions-panel'),
     teacherGradebookPanel: document.getElementById('teacher-gradebook-panel'),
     teacherSearchQ: document.getElementById('teacher-search-q'),
-    teacherSourcePills: document.getElementById('teacher-source-pills'),
     teacherQuestionList: document.getElementById('teacher-question-list'),
     teacherEditorPane: document.getElementById('teacher-editor-pane'),
     gradebookKpis: document.getElementById('gradebook-kpis'),
@@ -2285,15 +2286,13 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         } else {
           state.activeQuestionId = newQuestion.id;
         }
-        if (state.teacherSourceFilter && state.teacherSourceFilter !== 'ALL' && state.teacherSourceFilter !== targetSource) {
-          state.teacherSourceFilter = 'ALL';
-        }
         teacherEditingDraft = JSON.parse(JSON.stringify(newQuestion));
         teacherFormDirty = false;
+        state.teacherTab = targetSource === 'ai_teacher' ? 'ai_questions' : 'questions';
         saveState();
         renderTeacherWorkspace();
         publishTeacherPackToGitHub(true);
-        const destLabel = targetSource === 'ai_teacher' ? "AI Self-Practice" : "Teacher's Questions";
+        const destLabel = targetSource === 'ai_teacher' ? "2. Teacher's AI Questions" : "1. Teacher's Questions";
         showToast(`Generated "${newQuestion.title}" -> ${destLabel}`, 'success');
       } else {
         newQuestion.source = 'ai_student';
@@ -2327,8 +2326,23 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     return state.questions.filter((q) => q.source !== 'ai_student');
   }
 
+  function getTeacherMainQuestions() {
+    return state.questions.filter((q) => q.source !== 'ai_student' && q.source !== 'ai_teacher');
+  }
+
+  function getTeacherManagedAiQuestions() {
+    return state.questions.filter((q) => q.source === 'ai_teacher');
+  }
+
+  function getActiveTabTeacherQuestions() {
+    return state.teacherTab === 'ai_questions'
+      ? getTeacherManagedAiQuestions()
+      : getTeacherMainQuestions();
+  }
+
   function updateTeacherBadges() {
-    el.teacherQCount.textContent = getTeacherQuestions().length;
+    el.teacherQCount.textContent = getTeacherMainQuestions().length;
+    if (el.teacherAiQCount) el.teacherAiQCount.textContent = getTeacherManagedAiQuestions().length;
     el.teacherGbCount.textContent = state.gradebook.length;
   }
 
@@ -2336,19 +2350,31 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     state.teacherTab = tab;
     saveState();
 
-    if (tab === 'questions') {
-      el.tabTeacherQuestions.className =
-        'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-sky-600 text-white transition flex items-center gap-2';
-      el.tabTeacherGradebook.className =
-        'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white bg-slate-800/70 transition flex items-center gap-2';
+    const inactiveMain =
+      'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white bg-slate-800/70 transition flex items-center gap-2';
+
+    if (tab === 'questions' || tab === 'ai_questions') {
+      const isAiTab = tab === 'ai_questions';
+      el.tabTeacherQuestions.className = !isAiTab
+        ? 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-sky-600 text-white transition flex items-center gap-2'
+        : inactiveMain;
+      if (el.tabTeacherAi) {
+        el.tabTeacherAi.className = isAiTab
+          ? 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-violet-600 text-white transition flex items-center gap-2'
+          : inactiveMain;
+      }
+      el.tabTeacherGradebook.className = inactiveMain;
+      if (el.teacherAiTarget) {
+        el.teacherAiTarget.value = isAiTab ? 'ai_teacher' : 'teacher';
+      }
       el.teacherQuestionsPanel.classList.remove('hidden');
       el.teacherGradebookPanel.classList.add('hidden');
       renderTeacherQuestionManager();
     } else {
       el.tabTeacherGradebook.className =
-        'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-sky-600 text-white transition flex items-center gap-2';
-      el.tabTeacherQuestions.className =
-        'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white bg-slate-800/70 transition flex items-center gap-2';
+        'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-sky-600 text-white transition flex items-center gap-2';
+      el.tabTeacherQuestions.className = inactiveMain;
+      if (el.tabTeacherAi) el.tabTeacherAi.className = inactiveMain;
       el.teacherQuestionsPanel.classList.add('hidden');
       el.teacherGradebookPanel.classList.remove('hidden');
       renderGradebookView();
@@ -2361,7 +2387,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   }
 
   function ensureTeacherDraft() {
-    const teacherQs = getTeacherQuestions();
+    const teacherQs = getActiveTabTeacherQuestions();
     let q = teacherQs.find((item) => item.id === state.activeTeacherQuestionId);
     if (!q && teacherQs.length > 0) {
       q = teacherQs[0];
@@ -2380,27 +2406,22 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
 
   function renderTeacherQuestionList() {
     const query = (el.teacherSearchQ.value || '').trim().toLowerCase();
-    const srcFilter = state.teacherSourceFilter || 'ALL';
+    const isAiTab = state.teacherTab === 'ai_questions';
 
-    el.teacherSourcePills?.querySelectorAll('.teacher-src-pill').forEach((btn) => {
-      const active = btn.dataset.source === srcFilter;
-      btn.className = active
-        ? 'teacher-src-pill px-2 py-1 rounded text-[11px] font-semibold bg-sky-600 text-white transition'
-        : 'teacher-src-pill px-2 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white transition';
-    });
-
-    const list = getTeacherQuestions().filter((q) => {
-      const qSrc = q.source === 'ai_teacher' ? 'ai_teacher' : 'teacher';
-      const matchesSrc = srcFilter === 'ALL' || qSrc === srcFilter;
-      const matchesQuery =
+    const list = getActiveTabTeacherQuestions().filter(
+      (q) =>
         !query ||
         q.title.toLowerCase().includes(query) ||
-        q.topic.toLowerCase().includes(query);
-      return matchesSrc && matchesQuery;
-    });
+        q.topic.toLowerCase().includes(query)
+    );
 
     if (list.length === 0) {
-      el.teacherQuestionList.innerHTML = `<p class="text-xs text-slate-500 p-4 text-center">No matching questions.</p>`;
+      el.teacherQuestionList.innerHTML = isAiTab
+        ? `<div class="text-xs text-slate-400 p-4 text-center space-y-2">
+             <p class="font-medium text-slate-300">No Teacher's AI Questions yet</p>
+             <p class="text-[11px] text-slate-500">Click <strong>Generate New Question</strong> above to create AI questions for students' AI Self-Practice.</p>
+           </div>`
+        : `<p class="text-xs text-slate-500 p-4 text-center">No matching questions.</p>`;
       return;
     }
 
@@ -2535,11 +2556,14 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     state.questions = state.questions.filter((item) => item.id !== qid);
     delete state.drafts[qid];
     if (state.activeTeacherQuestionId === qid) {
-      state.activeTeacherQuestionId = state.questions[0]?.id || null;
+      state.activeTeacherQuestionId = getActiveTabTeacherQuestions()[0]?.id || null;
       teacherEditingDraft = null;
     }
     if (state.activeQuestionId === qid) {
       state.activeQuestionId = getPublishedQuestions()[0]?.id || null;
+    }
+    if (state.activeAiTeacherQuestionId === qid) {
+      state.activeAiTeacherQuestionId = getTeacherAiPracticeQuestions()[0]?.id || null;
     }
     saveState();
     updateTeacherBadges();
@@ -2549,9 +2573,10 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   }
 
   function createBlankQuestion() {
+    const isAiTab = state.teacherTab === 'ai_questions';
     const newQ = {
       id: generateId('q'),
-      source: state.teacherSourceFilter === 'ai_teacher' ? 'ai_teacher' : 'teacher',
+      source: isAiTab ? 'ai_teacher' : 'teacher',
       title: 'Untitled Core D Question',
       topic: '1D Lists',
       status: 'Draft',
@@ -2574,8 +2599,8 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     teacherFormDirty = false;
     saveState();
     updateTeacherBadges();
-    switchTeacherTab('questions');
-    showToast('Created new Draft question.', 'success');
+    switchTeacherTab(isAiTab ? 'ai_questions' : 'questions');
+    showToast(`Created new Draft in ${isAiTab ? "2. Teacher's AI Questions" : "1. Teacher's Questions"}.`, 'success');
   }
 
   function renderTeacherQuestionManager() {
@@ -2583,7 +2608,23 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     const draft = ensureTeacherDraft();
 
     if (!draft) {
-      el.teacherEditorPane.innerHTML = `<p class="text-sm text-slate-400">Select or create a question to edit.</p>`;
+      const isAiTab = state.teacherTab === 'ai_questions';
+      el.teacherEditorPane.innerHTML = isAiTab
+        ? `<div class="max-w-lg mx-auto mt-10 bg-slate-900 border border-slate-800 rounded-xl p-6 text-center space-y-3">
+             <p class="text-sm font-semibold text-white">Part 2: Teacher's AI Questions (AI Self-Practice)</p>
+             <p class="text-xs text-slate-400 leading-relaxed">
+               Generate HKDSE Core D questions using AI here, review or edit their test cases, and click <strong>Publish Live to Students</strong> so all students receive them under <strong>AI Self-Practice → Teacher's AI Practice</strong>.
+             </p>
+             <button type="button" id="btn-empty-teacher-ai-gen"
+                     class="px-4 py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-violet-600 to-sky-600 hover:from-violet-500 hover:to-sky-500 text-white shadow transition">
+               Generate AI Question Now
+             </button>
+           </div>`
+        : `<p class="text-sm text-slate-400">Select or create a question to edit.</p>`;
+      document.getElementById('btn-empty-teacher-ai-gen')?.addEventListener('click', () => {
+        if (el.teacherAiTarget) el.teacherAiTarget.value = 'ai_teacher';
+        handleGenerateNewQuestion();
+      });
       return;
     }
 
@@ -2884,9 +2925,17 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         const q = state.questions.find((item) => item.id === teacherEditingDraft.id);
         if (q) q.status = 'Published';
       }
-      state.activeQuestionId = teacherEditingDraft.id;
+      if (teacherEditingDraft.source === 'ai_teacher') {
+        state.studentSection = 'ai';
+        state.aiSubSection = 'teacher';
+        state.activeAiTeacherQuestionId = teacherEditingDraft.id;
+      } else {
+        state.studentSection = 'teacher';
+        state.activeQuestionId = teacherEditingDraft.id;
+      }
       saveState();
       switchRole('student');
+      switchStudentSection(state.studentSection);
     });
   }
 
@@ -2905,8 +2954,13 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     if (idx !== -1) {
       state.questions[idx] = JSON.parse(JSON.stringify(teacherEditingDraft));
       teacherFormDirty = false;
+      const desiredTab = teacherEditingDraft.source === 'ai_teacher' ? 'ai_questions' : 'questions';
+      if (state.teacherTab !== 'gradebook' && state.teacherTab !== desiredTab) {
+        state.teacherTab = desiredTab;
+      }
       saveState();
-      renderTeacherQuestionManager();
+      updateTeacherBadges();
+      switchTeacherTab(state.teacherTab);
       showToast('Question and test cases saved!', 'success');
       if (!skipAutoPublish) {
         publishTeacherPackToGitHub(true);
@@ -3639,13 +3693,15 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         throw new Error(errText);
       }
 
+      const mainCount = publishedTeacher.filter((q) => q.source !== 'ai_teacher').length;
+      const aiCount = publishedTeacher.filter((q) => q.source === 'ai_teacher').length;
       const promoNote = autoPromotedTitle ? `Marked "${autoPromotedTitle}" as Published & pushed ` : 'Published ';
       const draftNote =
         remainingDraftCount > 0
           ? ` (${remainingDraftCount} other Draft kept hidden)`
           : '';
       showToast(
-        `${promoNote}${publishedTeacher.length} question(s) to GitHub!${draftNote} Students auto-sync in ~30–60s.`,
+        `${promoNote}Part 1 (${mainCount}) + Part 2 AI (${aiCount}) to GitHub!${draftNote} Students auto-sync in ~30–60s.`,
         'success'
       );
     } catch (err) {
@@ -4209,6 +4265,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
 
     // Teacher Mode controls
     el.tabTeacherQuestions.addEventListener('click', () => switchTeacherTab('questions'));
+    el.tabTeacherAi?.addEventListener('click', () => switchTeacherTab('ai_questions'));
     el.tabTeacherGradebook.addEventListener('click', () => switchTeacherTab('gradebook'));
     el.btnTeacherNewQ.addEventListener('click', createBlankQuestion);
     el.btnPublishLive?.addEventListener('click', () => publishTeacherPackToGitHub(false));
@@ -4239,13 +4296,6 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       showToast('Access & Live Sync settings saved.', 'success');
     });
     el.teacherSearchQ.addEventListener('input', renderTeacherQuestionList);
-    el.teacherSourcePills?.addEventListener('click', (e) => {
-      const btn = e.target.closest('.teacher-src-pill');
-      if (!btn) return;
-      state.teacherSourceFilter = btn.dataset.source || 'ALL';
-      saveState();
-      renderTeacherQuestionList();
-    });
 
     el.gbFilterStudent.addEventListener('input', renderGradebookView);
     el.gbFilterQuestion.addEventListener('change', renderGradebookView);

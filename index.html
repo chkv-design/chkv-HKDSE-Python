@@ -24,7 +24,7 @@
   </script>
 
   <!-- Custom IDE Styles -->
-  <link rel="stylesheet" href="style.css?v=11" />
+  <link rel="stylesheet" href="style.css?v=12" />
 
   <!-- Pyodide (Latest Stable v0.29.3) -->
   <script src="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.js"></script>
@@ -599,16 +599,22 @@
   <main id="teacher-mode-view" class="hidden flex-1 flex flex-col overflow-hidden min-h-0 bg-slate-950 select-text">
     <!-- Teacher Sub-Navigation -->
     <div class="bg-slate-900/90 border-b border-slate-800 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 flex-wrap">
         <button id="tab-teacher-questions"
                 type="button"
-                class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-sky-600 text-white transition flex items-center gap-2">
-          Question Manager
+                class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-sky-600 text-white transition flex items-center gap-2">
+          1. Teacher's Questions
           <span id="teacher-q-count" class="px-1.5 py-0.5 rounded-full text-[11px] bg-sky-800/80 text-sky-100">3</span>
+        </button>
+        <button id="tab-teacher-ai"
+                type="button"
+                class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white bg-slate-800/70 transition flex items-center gap-2">
+          2. Teacher's AI Questions
+          <span id="teacher-ai-q-count" class="px-1.5 py-0.5 rounded-full text-[11px] bg-slate-700 text-slate-300">0</span>
         </button>
         <button id="tab-teacher-gradebook"
                 type="button"
-                class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white bg-slate-800/70 transition flex items-center gap-2">
+                class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white bg-slate-800/70 transition flex items-center gap-2">
           Gradebook
           <span id="teacher-gb-count" class="px-1.5 py-0.5 rounded-full text-[11px] bg-slate-700 text-slate-300">0</span>
         </button>
@@ -656,11 +662,6 @@
                  type="text"
                  placeholder="Search questions..."
                  class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500" />
-          <div id="teacher-source-pills" class="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
-            <button type="button" data-source="ALL" class="teacher-src-pill px-2 py-1 rounded text-[11px] font-semibold bg-sky-600 text-white transition">All</button>
-            <button type="button" data-source="teacher" class="teacher-src-pill px-2 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white transition">Teacher's Qs</button>
-            <button type="button" data-source="ai_teacher" class="teacher-src-pill px-2 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white transition">AI Practice</button>
-          </div>
         </div>
         <div id="teacher-question-list" class="flex-1 overflow-y-auto p-2 space-y-2">
           <!-- Populated dynamically -->
@@ -1021,6 +1022,6 @@
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- Application Script -->
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
