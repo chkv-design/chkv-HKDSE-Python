@@ -14,10 +14,19 @@
   const MONACO_BASE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.58.0/min';
   const ALLOWED_TOPICS = ['1D Lists', 'For Loops', 'While Loops', 'Combined'];
   const SCHOOL_EMAIL_REGEX = /^[^@\s]+@ghs\.edu\.hk$/i;
+  const ALLOWED_TEACHER_EMAILS = [
+    'chkv@ghs.edu.hk',
+    'ngad@ghs.edu.hk',
+    'yamk@ghs.edu.hk',
+    'chbs@ghs.edu.hk',
+    'mab@ghs.edu.hk',
+    'fio@ghs.edu.hk'
+  ];
   // Optional: Paste your Google OAuth 2.0 Web Client ID here to enforce real Google Sign-In (@ghs.edu.hk)
   const DEFAULT_GOOGLE_CLIENT_ID = '';
-  // SHA-256 of default teacher passcode ("ghs-ict-teacher")
-  const DEFAULT_TEACHER_PASSCODE_HASH = '403b5dfce97a87f0b75398c297f032f65c88fd616096fd25b9e4acbc28f09124';
+  const LEGACY_TEACHER_PASSCODE_HASH = '403b5dfce97a87f0b75398c297f032f65c88fd616096fd25b9e4acbc28f09124';
+  // SHA-256 of teacher passcode
+  const DEFAULT_TEACHER_PASSCODE_HASH = 'ec6cabfaa340a93b512beef012a9cf5b46e7da6c56c5c23cb45f0e2da834860c';
 
   // --------------------------------------------------------------------------
   // 2. BUILT-IN STARTER QUESTIONS (Strictly HKDSE ICT Compulsory Part D)
@@ -694,7 +703,7 @@
     questions: getStarterQuestions().map((q) => ({ ...q, source: 'teacher' })),
     drafts: {}, // { [questionId]: pythonCode }
     gradebook: [], // [{ id, studentName, studentClass, classNo, studentEmail, questionId, questionTitle, score, passed, total, timestamp, code, results }]
-    lastStudent: { name: '', studentClass: '', classNo: '' },
+    lastStudent: { name: '', bigClass: '', bigClassNo: '', smallClass: '', smallClassNo: '' },
     aiConfig: { endpoint: '', apiKey: '', model: '' },
     authConfig: {
       googleClientId: DEFAULT_GOOGLE_CLIENT_ID,
@@ -744,13 +753,19 @@
         drafts: parsed.drafts && typeof parsed.drafts === 'object' ? parsed.drafts : {},
         lastStudent: {
           name: parsed.lastStudent?.name || '',
-          studentClass: parsed.lastStudent?.studentClass || '',
-          classNo: parsed.lastStudent?.classNo || ''
+          bigClass: parsed.lastStudent?.bigClass || parsed.lastStudent?.studentClass || '',
+          bigClassNo: parsed.lastStudent?.bigClassNo || parsed.lastStudent?.classNo || '',
+          smallClass: parsed.lastStudent?.smallClass || '',
+          smallClassNo: parsed.lastStudent?.smallClassNo || ''
         },
         aiConfig: parsed.aiConfig || { endpoint: '', apiKey: '', model: '' },
         authConfig: {
           googleClientId: parsed.authConfig?.googleClientId || DEFAULT_GOOGLE_CLIENT_ID,
-          teacherPasscodeHash: parsed.authConfig?.teacherPasscodeHash || DEFAULT_TEACHER_PASSCODE_HASH
+          teacherPasscodeHash:
+            !parsed.authConfig?.teacherPasscodeHash ||
+            parsed.authConfig.teacherPasscodeHash === LEGACY_TEACHER_PASSCODE_HASH
+              ? DEFAULT_TEACHER_PASSCODE_HASH
+              : parsed.authConfig.teacherPasscodeHash
         }
       };
     } catch (err) {
@@ -785,8 +800,10 @@
     googleVerifiedBadge: document.getElementById('google-verified-badge'),
     loginStudentEmail: document.getElementById('login-student-email'),
     loginStudentName: document.getElementById('login-student-name'),
-    loginStudentClass: document.getElementById('login-student-class'),
-    loginStudentClassNo: document.getElementById('login-student-classno'),
+    loginStudentBigClass: document.getElementById('login-student-big-class'),
+    loginStudentBigClassNo: document.getElementById('login-student-big-classno'),
+    loginStudentSmallClass: document.getElementById('login-student-small-class'),
+    loginStudentSmallClassNo: document.getElementById('login-student-small-classno'),
     loginStudentError: document.getElementById('login-student-error'),
     loginTeacherEmail: document.getElementById('login-teacher-email'),
     loginTeacherPasscode: document.getElementById('login-teacher-passcode'),
@@ -883,8 +900,10 @@
     modalStudentSubmit: document.getElementById('modal-student-submit'),
     formStudentSubmit: document.getElementById('form-student-submit'),
     inputStudentName: document.getElementById('input-student-name'),
-    inputStudentClass: document.getElementById('input-student-class'),
-    inputStudentClassNo: document.getElementById('input-student-classno'),
+    inputStudentBigClass: document.getElementById('input-student-big-class'),
+    inputStudentBigClassNo: document.getElementById('input-student-big-classno'),
+    inputStudentSmallClass: document.getElementById('input-student-small-class'),
+    inputStudentSmallClassNo: document.getElementById('input-student-small-classno'),
     btnCloseSubmitModal: document.getElementById('btn-close-submit-modal'),
     btnCancelSubmitModal: document.getElementById('btn-cancel-submit-modal'),
 
@@ -892,8 +911,10 @@
     formStudentProfile: document.getElementById('form-student-profile'),
     profileStudentEmail: document.getElementById('profile-student-email'),
     profileStudentName: document.getElementById('profile-student-name'),
-    profileStudentClass: document.getElementById('profile-student-class'),
-    profileStudentClassNo: document.getElementById('profile-student-classno'),
+    profileStudentBigClass: document.getElementById('profile-student-big-class'),
+    profileStudentBigClassNo: document.getElementById('profile-student-big-classno'),
+    profileStudentSmallClass: document.getElementById('profile-student-small-class'),
+    profileStudentSmallClassNo: document.getElementById('profile-student-small-classno'),
     btnCloseProfileModal: document.getElementById('btn-close-profile-modal'),
     btnCancelProfileModal: document.getElementById('btn-cancel-profile-modal'),
 
@@ -1540,7 +1561,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
               .map(
                 (att) => `
               <div class="flex items-center justify-between text-xs bg-slate-950/80 border border-slate-800/80 rounded-lg px-3 py-1.5">
-                <span class="text-slate-300 truncate">${escapeHtml(att.studentName)} (${escapeHtml(att.studentClass ? `${att.studentClass} #${att.classNo}` : att.classNo)})</span>
+                <span class="text-slate-300 truncate">${escapeHtml(att.studentName)} (${escapeHtml(formatStudentClassLabel(att))})</span>
                 <div class="flex items-center gap-2 shrink-0">
                   <span class="font-semibold ${att.score === 100 ? 'text-emerald-400' : 'text-amber-400'}">${att.score}% (${att.passed}/${att.total})</span>
                   <span class="text-slate-500 hidden sm:inline">${escapeHtml(formatTimestamp(att.timestamp))}</span>
@@ -1650,21 +1671,37 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     }
 
     el.inputStudentName.value = state.session?.name || state.lastStudent.name || '';
-    el.inputStudentClass.value = state.session?.studentClass || state.lastStudent.studentClass || '';
-    el.inputStudentClassNo.value = state.session?.classNo || state.lastStudent.classNo || '';
+    el.inputStudentBigClass.value = state.session?.bigClass || state.lastStudent.bigClass || '';
+    el.inputStudentBigClassNo.value = state.session?.bigClassNo || state.lastStudent.bigClassNo || '';
+    el.inputStudentSmallClass.value = state.session?.smallClass || state.lastStudent.smallClass || '';
+    el.inputStudentSmallClassNo.value = state.session?.smallClassNo || state.lastStudent.smallClassNo || '';
     el.modalStudentSubmit.classList.remove('hidden');
     el.inputStudentName.focus();
   }
 
-  async function submitAndGrade(studentName, studentClass, classNo) {
+  function formatStudentClassLabel(obj) {
+    if (!obj) return '';
+    const bClass = obj.bigClass || obj.studentClass || '';
+    const bNo = obj.bigClassNo || obj.classNo || '';
+    const sClass = obj.smallClass || '';
+    const sNo = obj.smallClassNo || '';
+    const bigPart = bClass ? `${bClass}${bNo ? ` #${bNo}` : ''}` : bNo;
+    const smallPart = sClass ? `${sClass}${sNo ? ` #${sNo}` : ''}` : '';
+    if (bigPart && smallPart) return `${bigPart} / ${smallPart}`;
+    return bigPart || smallPart || '-';
+  }
+
+  async function submitAndGrade(studentName, bigClass, bigClassNo, smallClass, smallClassNo) {
     const q = getActiveQuestion();
     if (!q || isExecutingPython) return;
 
-    state.lastStudent = { name: studentName, studentClass, classNo };
+    state.lastStudent = { name: studentName, bigClass, bigClassNo, smallClass, smallClassNo };
     if (state.session && state.session.role === 'student') {
       state.session.name = studentName;
-      state.session.studentClass = studentClass;
-      state.session.classNo = classNo;
+      state.session.bigClass = bigClass;
+      state.session.bigClassNo = bigClassNo;
+      state.session.smallClass = smallClass;
+      state.session.smallClassNo = smallClassNo;
       applySessionUI();
     }
     saveState();
@@ -1717,8 +1754,10 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       const attempt = {
         id: generateId('sub'),
         studentName,
-        studentClass,
-        classNo,
+        bigClass,
+        bigClassNo,
+        smallClass,
+        smallClassNo,
         studentEmail: state.session?.email || '',
         questionId: q.id,
         questionTitle: q.title,
@@ -1851,7 +1890,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
             Score: ${attempt.score}% (${attempt.passed} / ${attempt.total} Test Cases Passed)
           </div>
           <div class="text-xs opacity-80">
-            Saved for ${escapeHtml(attempt.studentName)} (${escapeHtml(attempt.studentClass ? `${attempt.studentClass} #${attempt.classNo}` : attempt.classNo)}) · ${escapeHtml(formatTimestamp(attempt.timestamp))}
+            Saved for ${escapeHtml(attempt.studentName)} (${escapeHtml(formatStudentClassLabel(attempt))}) · ${escapeHtml(formatTimestamp(attempt.timestamp))}
           </div>
         </div>
         <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-black/25">
@@ -2698,8 +2737,10 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       const matchesStudent =
         !studentFilter ||
         item.studentName.toLowerCase().includes(studentFilter) ||
-        (item.studentClass || '').toLowerCase().includes(studentFilter) ||
-        item.classNo.toLowerCase().includes(studentFilter) ||
+        (item.bigClass || item.studentClass || '').toLowerCase().includes(studentFilter) ||
+        (item.bigClassNo || item.classNo || '').toLowerCase().includes(studentFilter) ||
+        (item.smallClass || '').toLowerCase().includes(studentFilter) ||
+        (item.smallClassNo || '').toLowerCase().includes(studentFilter) ||
         (item.studentEmail || '').toLowerCase().includes(studentFilter);
       const matchesQuestion = questionFilter === 'ALL' || item.questionId === questionFilter;
       return matchesStudent && matchesQuestion;
@@ -2714,7 +2755,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     const fullMarksCount = all.filter((a) => a.score === 100).length;
     const uniqueStudents = new Set(
       all.map((a) =>
-        (a.studentEmail || `${a.studentName}|${a.studentClass || ''}|${a.classNo}`).trim().toLowerCase()
+        (a.studentEmail || `${a.studentName}|${a.bigClass || a.studentClass || ''}|${a.bigClassNo || a.classNo || ''}`).trim().toLowerCase()
       )
     ).size;
 
@@ -2740,7 +2781,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     if (filtered.length === 0) {
       el.gradebookTableBody.innerHTML = `
         <tr>
-          <td colspan="8" class="py-10 text-center text-slate-500 text-xs sm:text-sm">
+          <td colspan="10" class="py-10 text-center text-slate-500 text-xs sm:text-sm">
             ${all.length === 0 ? 'No student submissions recorded yet. Have a student click "Submit & Grade" in Student Mode.' : 'No submissions match your current filters.'}
           </td>
         </tr>`;
@@ -2759,8 +2800,10 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         return `
           <tr class="hover:bg-slate-800/40 transition">
             <td class="py-3 px-4 font-medium text-white">${escapeHtml(entry.studentName)}</td>
-            <td class="py-3 px-4 text-slate-300 font-mono text-xs">${escapeHtml(entry.studentClass || '-')}</td>
-            <td class="py-3 px-4 text-slate-300 font-mono text-xs">${escapeHtml(entry.classNo)}</td>
+            <td class="py-3 px-4 text-slate-300 font-mono text-xs">${escapeHtml(entry.bigClass || entry.studentClass || '-')}</td>
+            <td class="py-3 px-4 text-slate-300 font-mono text-xs">${escapeHtml(entry.bigClassNo || entry.classNo || '-')}</td>
+            <td class="py-3 px-4 text-slate-300 font-mono text-xs">${escapeHtml(entry.smallClass || '-')}</td>
+            <td class="py-3 px-4 text-slate-300 font-mono text-xs">${escapeHtml(entry.smallClassNo || '-')}</td>
             <td class="py-3 px-4 text-slate-400 text-xs">${escapeHtml(entry.studentEmail || '-')}</td>
             <td class="py-3 px-4 text-slate-200 max-w-xs truncate">${escapeHtml(entry.questionTitle)}</td>
             <td class="py-3 px-4">
@@ -2788,7 +2831,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     const entry = state.gradebook.find((g) => g.id === submissionId);
     if (!entry) return;
 
-    const classStr = entry.studentClass ? `${entry.studentClass} #${entry.classNo}` : entry.classNo;
+    const classStr = formatStudentClassLabel(entry);
     const emailStr = entry.studentEmail ? ` · ${entry.studentEmail}` : '';
     el.inspectTitle.textContent = `${entry.studentName} (${classStr}) — ${entry.questionTitle}`;
     el.inspectMeta.textContent = `Score: ${entry.score}% (${entry.passed}/${entry.total} passed)${emailStr} · ${formatTimestamp(entry.timestamp)}`;
@@ -2822,12 +2865,14 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       return;
     }
     const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const header = ['Student Name', 'Class', 'Class No', 'School Email', 'Question', 'Score (%)', 'Passed', 'Total', 'Timestamp'];
+    const header = ['Student Name', 'Big Class', 'Big Class No', 'Small Class', 'Small Class No', 'School Email', 'Question', 'Score (%)', 'Passed', 'Total', 'Timestamp'];
     const rows = state.gradebook.map((g) =>
       [
         csvCell(g.studentName),
-        csvCell(g.studentClass || ''),
-        csvCell(g.classNo),
+        csvCell(g.bigClass || g.studentClass || ''),
+        csvCell(g.bigClassNo || g.classNo || ''),
+        csvCell(g.smallClass || ''),
+        csvCell(g.smallClassNo || ''),
         csvCell(g.studentEmail || ''),
         csvCell(g.questionTitle),
         csvCell(g.score),
@@ -3068,8 +3113,10 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       el.appShell.classList.add('hidden');
       // Pre-fill last student convenience fields
       el.loginStudentName.value = state.lastStudent?.name || '';
-      el.loginStudentClass.value = state.lastStudent?.studentClass || '';
-      el.loginStudentClassNo.value = state.lastStudent?.classNo || '';
+      el.loginStudentBigClass.value = state.lastStudent?.bigClass || '';
+      el.loginStudentBigClassNo.value = state.lastStudent?.bigClassNo || '';
+      el.loginStudentSmallClass.value = state.lastStudent?.smallClass || '';
+      el.loginStudentSmallClassNo.value = state.lastStudent?.smallClassNo || '';
       initGoogleSignInButton();
       return;
     }
@@ -3087,8 +3134,8 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       el.roleSwitcher.classList.add('hidden');
       el.teacherDataControls.classList.add('hidden');
       el.btnStudentProfile.classList.remove('hidden');
-      el.studentProfileLabel.textContent = `${state.session.name} · ${state.session.studentClass}-${state.session.classNo}`;
-      el.btnStudentProfile.title = `${state.session.email} — Click to edit Name, Class & Class No.`;
+      el.studentProfileLabel.textContent = `${state.session.name} · ${formatStudentClassLabel(state.session)}`;
+      el.btnStudentProfile.title = `${state.session.email} — Click to edit Name, Big/Small Class & Class No.`;
       switchRole('student');
     }
     switchStudentSection(state.studentSection || 'teacher');
@@ -3412,16 +3459,18 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       el.loginStudentError.classList.add('hidden');
       const email = el.loginStudentEmail.value.trim().toLowerCase();
       const name = el.loginStudentName.value.trim();
-      const studentClass = el.loginStudentClass.value.trim();
-      const classNo = el.loginStudentClassNo.value.trim();
+      const bigClass = el.loginStudentBigClass.value.trim();
+      const bigClassNo = el.loginStudentBigClassNo.value.trim();
+      const smallClass = el.loginStudentSmallClass.value.trim();
+      const smallClassNo = el.loginStudentSmallClassNo.value.trim();
 
       if (!isValidSchoolEmail(email)) {
         el.loginStudentError.textContent = 'Access denied: Please use your school Gmail account ending with @ghs.edu.hk.';
         el.loginStudentError.classList.remove('hidden');
         return;
       }
-      if (!name || !studentClass || !classNo) {
-        el.loginStudentError.textContent = 'Please fill in your Name, Class, and Class No.';
+      if (!name || !bigClass || !bigClassNo || !smallClass || !smallClassNo) {
+        el.loginStudentError.textContent = 'Please fill in your Name, Big Class, Big Class No., Small Class, and Small Class No.';
         el.loginStudentError.classList.remove('hidden');
         return;
       }
@@ -3437,15 +3486,17 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         role: 'student',
         email,
         name,
-        studentClass,
-        classNo,
+        bigClass,
+        bigClassNo,
+        smallClass,
+        smallClassNo,
         verifiedByGoogle: Boolean(verifiedGoogleStudent)
       };
       state.role = 'student';
-      state.lastStudent = { name, studentClass, classNo };
+      state.lastStudent = { name, bigClass, bigClassNo, smallClass, smallClassNo };
       saveState();
       applySessionUI();
-      showToast(`Welcome, ${name} (${studentClass} #${classNo})!`, 'success');
+      showToast(`Welcome, ${name} (${formatStudentClassLabel(state.session)})!`, 'success');
     });
 
     el.formLoginTeacher?.addEventListener('submit', async (e) => {
@@ -3454,6 +3505,12 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       const email = el.loginTeacherEmail.value.trim().toLowerCase();
       const passcode = el.loginTeacherPasscode.value;
       if (!email || !passcode) return;
+
+      if (!ALLOWED_TEACHER_EMAILS.includes(email)) {
+        el.loginTeacherError.textContent = 'Access denied: This email is not on the authorized teacher list.';
+        el.loginTeacherError.classList.remove('hidden');
+        return;
+      }
 
       const enteredHash = await sha256Hex(passcode);
       const expectedHash = state.authConfig?.teacherPasscodeHash || DEFAULT_TEACHER_PASSCODE_HASH;
@@ -3485,8 +3542,10 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       if (!state.session) return;
       el.profileStudentEmail.value = state.session.email || '';
       el.profileStudentName.value = state.session.name || '';
-      el.profileStudentClass.value = state.session.studentClass || '';
-      el.profileStudentClassNo.value = state.session.classNo || '';
+      el.profileStudentBigClass.value = state.session.bigClass || '';
+      el.profileStudentBigClassNo.value = state.session.bigClassNo || '';
+      el.profileStudentSmallClass.value = state.session.smallClass || '';
+      el.profileStudentSmallClassNo.value = state.session.smallClassNo || '';
       el.modalStudentProfile.classList.remove('hidden');
     });
     el.btnCloseProfileModal?.addEventListener('click', () => el.modalStudentProfile.classList.add('hidden'));
@@ -3494,13 +3553,17 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     el.formStudentProfile?.addEventListener('submit', (e) => {
       e.preventDefault();
       const name = el.profileStudentName.value.trim();
-      const studentClass = el.profileStudentClass.value.trim();
-      const classNo = el.profileStudentClassNo.value.trim();
-      if (!name || !studentClass || !classNo || !state.session) return;
+      const bigClass = el.profileStudentBigClass.value.trim();
+      const bigClassNo = el.profileStudentBigClassNo.value.trim();
+      const smallClass = el.profileStudentSmallClass.value.trim();
+      const smallClassNo = el.profileStudentSmallClassNo.value.trim();
+      if (!name || !bigClass || !bigClassNo || !smallClass || !smallClassNo || !state.session) return;
       state.session.name = name;
-      state.session.studentClass = studentClass;
-      state.session.classNo = classNo;
-      state.lastStudent = { name, studentClass, classNo };
+      state.session.bigClass = bigClass;
+      state.session.bigClassNo = bigClassNo;
+      state.session.smallClass = smallClass;
+      state.session.smallClassNo = smallClassNo;
+      state.lastStudent = { name, bigClass, bigClassNo, smallClass, smallClassNo };
       saveState();
       applySessionUI();
       el.modalStudentProfile.classList.add('hidden');
@@ -3670,11 +3733,13 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     el.formStudentSubmit.addEventListener('submit', (e) => {
       e.preventDefault();
       const name = el.inputStudentName.value.trim();
-      const studentClass = el.inputStudentClass.value.trim();
-      const classNo = el.inputStudentClassNo.value.trim();
-      if (!name || !studentClass || !classNo) return;
+      const bigClass = el.inputStudentBigClass.value.trim();
+      const bigClassNo = el.inputStudentBigClassNo.value.trim();
+      const smallClass = el.inputStudentSmallClass.value.trim();
+      const smallClassNo = el.inputStudentSmallClassNo.value.trim();
+      if (!name || !bigClass || !bigClassNo || !smallClass || !smallClassNo) return;
       el.modalStudentSubmit.classList.add('hidden');
-      submitAndGrade(name, studentClass, classNo);
+      submitAndGrade(name, bigClass, bigClassNo, smallClass, smallClassNo);
     });
 
     // Teacher Mode controls

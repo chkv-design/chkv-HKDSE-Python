@@ -3,7 +3,7 @@
    Service Worker for Offline Support After First Load
    ========================================================================== */
 
-const CACHE_NAME = 'hkdse-ict-core-d-v4';
+const CACHE_NAME = 'hkdse-ict-core-d-v6';
 
 const LOCAL_ASSETS = [
   './',
