@@ -727,6 +727,8 @@
   let monacoReady = false;
   let mockBankCursor = 0;
   let isExecutingPython = false;
+  let activeConsoleTab = 'run'; // 'run' | 'interactive' | 'results'
+  let interactiveSession = { code: '', inputs: [], status: 'idle' };
   let teacherFormDirty = false;
   let teacherEditingDraft = null; // In-progress copy of question being edited in Teacher Mode
   let hasCompletedInitialPackSync = false;
@@ -892,10 +894,22 @@
     btnResetCode: document.getElementById('btn-reset-code'),
 
     tabConsoleRun: document.getElementById('tab-console-run'),
+    tabConsoleInteractive: document.getElementById('tab-console-interactive'),
+    interactiveTabDot: document.getElementById('interactive-tab-dot'),
     tabConsoleResults: document.getElementById('tab-console-results'),
     resultsScorePill: document.getElementById('results-score-pill'),
     panelConsoleRun: document.getElementById('panel-console-run'),
+    panelConsoleInteractive: document.getElementById('panel-console-interactive'),
     panelConsoleResults: document.getElementById('panel-console-results'),
+    btnInteractiveStart: document.getElementById('btn-interactive-start'),
+    btnInteractiveStop: document.getElementById('btn-interactive-stop'),
+    btnInteractiveClear: document.getElementById('btn-interactive-clear'),
+    interactiveStatusBadge: document.getElementById('interactive-status-badge'),
+    interactiveTerminalBox: document.getElementById('interactive-terminal-box'),
+    interactiveOutputStream: document.getElementById('interactive-output-stream'),
+    interactiveInputForm: document.getElementById('interactive-input-form'),
+    interactivePromptInline: document.getElementById('interactive-prompt-inline'),
+    interactiveStdinInput: document.getElementById('interactive-stdin-input'),
     btnRunCode: document.getElementById('btn-run-code'),
     btnSubmitGrade: document.getElementById('btn-submit-grade'),
     btnLoadSampleInput: document.getElementById('btn-load-sample-input'),
@@ -1213,6 +1227,105 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         "error_type": err_type,
         "elapsed_ms": elapsed_ms
     }
+
+class _HKDSENeedInput(Exception):
+    def __init__(self, prompt=""):
+        self.prompt = prompt
+
+def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
+    inputs = list(inputs_list or [])
+    out_buf = io.StringIO()
+    err_buf = io.StringIO()
+    segments = []
+    input_idx = 0
+
+    def _flush_out():
+        val = out_buf.getvalue()
+        if val:
+            segments.append(["out", val])
+            out_buf.seek(0)
+            out_buf.truncate(0)
+
+    orig_stdin = sys.stdin
+    orig_stdout = sys.stdout
+    orig_stderr = sys.stderr
+    orig_input = builtins.input
+
+    def interactive_input(prompt=""):
+        nonlocal input_idx
+        _flush_out()
+        p_str = "" if prompt is None else str(prompt)
+        if p_str:
+            segments.append(["prompt", p_str])
+        if input_idx < len(inputs):
+            val = str(inputs[input_idx])
+            input_idx += 1
+            segments.append(["in", val + "\\n"])
+            return val
+        raise _HKDSENeedInput(p_str)
+
+    start_t = time.monotonic()
+    step_count = 0
+
+    def _trace_guard(frame, event, arg):
+        nonlocal step_count
+        step_count += 1
+        if (step_count & 511) == 0:
+            if (time.monotonic() - start_t) > timeout_sec:
+                raise TimeoutError(f"Execution timed out after {timeout_sec:.1f}s (possible infinite loop)")
+        return _trace_guard
+
+    sys.stdin = io.StringIO("")
+    sys.stdout = out_buf
+    sys.stderr = err_buf
+    builtins.input = interactive_input
+
+    status = "done"
+    waiting_prompt = ""
+    err_text = ""
+    err_type = ""
+
+    try:
+        compiled = compile(code_str, "main.py", "exec")
+        exec_globals = {"__name__": "__main__", "__builtins__": builtins}
+        sys.settrace(_trace_guard)
+        exec(compiled, exec_globals)
+    except _HKDSENeedInput as need:
+        status = "waiting_input"
+        waiting_prompt = need.prompt
+    except SyntaxError as se:
+        status = "error"
+        err_type = "SyntaxError"
+        err_text = "".join(traceback.format_exception(type(se), se, None))
+    except SystemExit:
+        status = "done"
+    except BaseException as exc:
+        status = "error"
+        err_type = type(exc).__name__
+        tb = exc.__traceback__
+        user_tb = tb.tb_next if (tb is not None and tb.tb_next is not None) else tb
+        err_text = "".join(traceback.format_exception(type(exc), exc, user_tb))
+    finally:
+        sys.settrace(None)
+        _flush_out()
+        sys.stdin = orig_stdin
+        sys.stdout = orig_stdout
+        sys.stderr = orig_stderr
+        builtins.input = orig_input
+
+    elapsed_ms = round((time.monotonic() - start_t) * 1000.0, 1)
+    stderr_extra = err_buf.getvalue()
+    if stderr_extra and not err_text:
+        err_text = stderr_extra
+
+    return {
+        "status": status,
+        "waiting_prompt": waiting_prompt,
+        "segments": segments,
+        "error": err_text,
+        "error_type": err_type,
+        "elapsed_ms": elapsed_ms
+    }
 `);
 
       pyodideReady = true;
@@ -1243,6 +1356,29 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     pyResult.destroy();
     pyodide.globals.delete('_arg_code');
     pyodide.globals.delete('_arg_stdin');
+    pyodide.globals.delete('_arg_timeout');
+
+    return jsMap;
+  }
+
+  async function executeInteractiveStep(codeStr, inputsArr, timeoutSec = 3.0) {
+    if (!pyodideReady || !pyodide) {
+      throw new Error('Python 3 runtime is still loading or unavailable. Please wait or click Retry.');
+    }
+
+    const pyInputs = pyodide.toPy(inputsArr || []);
+    pyodide.globals.set('_arg_code', codeStr);
+    pyodide.globals.set('_arg_inputs', pyInputs);
+    pyodide.globals.set('_arg_timeout', timeoutSec);
+
+    const pyResult = await pyodide.runPythonAsync(
+      '_hkdse_interactive_step(_arg_code, _arg_inputs, _arg_timeout)'
+    );
+    const jsMap = pyResult.toJs({ dict_converter: Object.fromEntries });
+    pyResult.destroy();
+    pyInputs.destroy();
+    pyodide.globals.delete('_arg_code');
+    pyodide.globals.delete('_arg_inputs');
     pyodide.globals.delete('_arg_timeout');
 
     return jsMap;
@@ -1339,7 +1475,8 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
 
       // Keyboard shortcuts inside Monaco
       monacoEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-        runWithCustomInput();
+        if (activeConsoleTab === 'interactive') startInteractiveRun();
+        else runWithCustomInput();
       });
       monacoEditor.addCommand(
         monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter,
@@ -1740,21 +1877,200 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     if (!el.consoleStdin.value.trim()) {
       el.consoleStdin.value = q.sample_input;
     }
+
+    // Reset interactive terminal session when switching problems
+    clearInteractiveTerminal(false);
   }
 
   function switchConsoleTab(tab) {
-    if (tab === 'run') {
-      el.tabConsoleRun.className = 'px-3 py-1 rounded-md text-xs font-semibold bg-slate-800 text-sky-400 border border-slate-700';
-      el.tabConsoleResults.className =
-        'px-3 py-1 rounded-md text-xs font-semibold text-slate-400 hover:text-white border border-transparent flex items-center gap-1.5';
-      el.panelConsoleRun.classList.remove('hidden');
-      el.panelConsoleResults.classList.add('hidden');
+    activeConsoleTab = tab;
+    const activeCls = 'px-3 py-1 rounded-md text-xs font-semibold bg-slate-800 text-sky-400 border border-slate-700 flex items-center gap-1.5';
+    const inactiveCls = 'px-3 py-1 rounded-md text-xs font-semibold text-slate-400 hover:text-white border border-transparent flex items-center gap-1.5';
+
+    el.tabConsoleRun.className = tab === 'run' ? activeCls : inactiveCls;
+    if (el.tabConsoleInteractive) {
+      el.tabConsoleInteractive.className = tab === 'interactive' ? activeCls : inactiveCls;
+    }
+    el.tabConsoleResults.className = tab === 'results' ? activeCls : inactiveCls;
+
+    el.panelConsoleRun.classList.toggle('hidden', tab !== 'run');
+    el.panelConsoleInteractive?.classList.toggle('hidden', tab !== 'interactive');
+    el.panelConsoleResults.classList.toggle('hidden', tab !== 'results');
+
+    if (tab === 'interactive') {
+      if (interactiveSession.status === 'idle' && pyodideReady && !isExecutingPython) {
+        startInteractiveRun();
+      } else if (interactiveSession.status === 'waiting_input') {
+        requestAnimationFrame(() => el.interactiveStdinInput?.focus());
+      }
+    }
+  }
+
+  function setInteractiveBadge(status, label) {
+    if (!el.interactiveStatusBadge) return;
+    const styles = {
+      idle: 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-700',
+      waiting_input: 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30',
+      done: 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30',
+      error: 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30',
+      stopped: 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-400 border border-slate-700'
+    };
+    el.interactiveStatusBadge.className = styles[status] || styles.idle;
+    el.interactiveStatusBadge.textContent = label;
+    el.interactiveTabDot?.classList.toggle('hidden', status !== 'waiting_input');
+    if (el.btnInteractiveStop) {
+      el.btnInteractiveStop.disabled = status !== 'waiting_input';
+    }
+  }
+
+  function clearInteractiveTerminal(focusTab = false) {
+    interactiveSession = { code: '', inputs: [], status: 'idle' };
+    setInteractiveBadge('idle', 'Ready');
+    if (el.interactiveInputForm) el.interactiveInputForm.classList.add('hidden');
+    if (el.interactivePromptInline) {
+      el.interactivePromptInline.textContent = '';
+      el.interactivePromptInline.classList.add('hidden');
+    }
+    if (el.interactiveStdinInput) el.interactiveStdinInput.value = '';
+    if (el.interactiveOutputStream) {
+      el.interactiveOutputStream.innerHTML =
+        '<span class="text-slate-500 italic">Click "▶ Run / Restart" to run your code step-by-step and type input() values live as prompts appear.</span>';
+    }
+    if (focusTab) switchConsoleTab('interactive');
+  }
+
+  function renderInteractiveResult(res) {
+    const segments = Array.isArray(res.segments) ? res.segments : [];
+    let displaySegs = segments;
+    let inlinePrompt = '';
+
+    if (
+      res.status === 'waiting_input' &&
+      segments.length > 0 &&
+      segments[segments.length - 1]?.[0] === 'prompt'
+    ) {
+      inlinePrompt = segments[segments.length - 1][1] || '';
+      displaySegs = segments.slice(0, -1);
+    }
+
+    let html = displaySegs
+      .map(([kind, text]) => {
+        if (kind === 'in') {
+          return `<span class="text-sky-300 font-semibold">${escapeHtml(text)}</span>`;
+        }
+        if (kind === 'prompt') {
+          return `<span class="text-slate-100 font-medium">${escapeHtml(text)}</span>`;
+        }
+        return `<span class="text-emerald-300">${escapeHtml(text)}</span>`;
+      })
+      .join('');
+
+    if (res.status === 'done') {
+      html += `<div class="mt-2 pt-1.5 border-t border-slate-800/70 text-[11px] text-slate-400 italic">--- Program finished (${res.elapsed_ms} ms) ---</div>`;
+    } else if (res.status === 'error' && res.error) {
+      html += `<div class="mt-2 bg-rose-950/60 border border-rose-500/40 rounded-lg p-2.5"><div class="text-[10px] uppercase tracking-wider text-rose-400 font-semibold mb-1">Python Error Traceback</div><pre class="console-output-pre text-rose-200">${escapeHtml(res.error)}</pre></div>`;
+    }
+
+    if (!html && res.status === 'waiting_input') {
+      html = '<span class="text-slate-500 italic">Program started — waiting for your input below:</span>';
+    }
+    el.interactiveOutputStream.innerHTML = html;
+
+    if (res.status === 'waiting_input') {
+      setInteractiveBadge('waiting_input', 'Waiting for input()');
+      if (el.interactivePromptInline) {
+        if (inlinePrompt) {
+          el.interactivePromptInline.textContent = inlinePrompt;
+          el.interactivePromptInline.classList.remove('hidden');
+        } else {
+          el.interactivePromptInline.textContent = '';
+          el.interactivePromptInline.classList.add('hidden');
+        }
+      }
+      el.interactiveInputForm?.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        if (el.interactiveTerminalBox) {
+          el.interactiveTerminalBox.scrollTop = el.interactiveTerminalBox.scrollHeight;
+        }
+        el.interactiveStdinInput?.focus();
+      });
     } else {
-      el.tabConsoleResults.className =
-        'px-3 py-1 rounded-md text-xs font-semibold bg-slate-800 text-sky-400 border border-slate-700 flex items-center gap-1.5';
-      el.tabConsoleRun.className = 'px-3 py-1 rounded-md text-xs font-semibold text-slate-400 hover:text-white border border-transparent';
-      el.panelConsoleRun.classList.add('hidden');
-      el.panelConsoleResults.classList.remove('hidden');
+      el.interactiveInputForm?.classList.add('hidden');
+      if (res.status === 'done') {
+        setInteractiveBadge('done', `Finished (${res.elapsed_ms} ms)`);
+      } else {
+        setInteractiveBadge('error', res.error_type || 'Error');
+      }
+      if (el.interactiveTerminalBox) {
+        el.interactiveTerminalBox.scrollTop = el.interactiveTerminalBox.scrollHeight;
+      }
+    }
+  }
+
+  async function advanceInteractiveRun() {
+    if (isExecutingPython) return;
+    if (!pyodideReady) {
+      showToast('Python 3 runtime is still loading. Please wait a moment.', 'warning');
+      return;
+    }
+
+    isExecutingPython = true;
+    if (el.btnInteractiveStart) el.btnInteractiveStart.disabled = true;
+    el.btnRunCode.disabled = true;
+    el.btnSubmitGrade.disabled = true;
+
+    try {
+      const res = await executeInteractiveStep(interactiveSession.code, interactiveSession.inputs, 3.0);
+      interactiveSession.status = res.status;
+      renderInteractiveResult(res);
+    } catch (err) {
+      interactiveSession.status = 'error';
+      setInteractiveBadge('error', 'Error');
+      el.interactiveInputForm?.classList.add('hidden');
+      el.interactiveOutputStream.innerHTML += `<div class="mt-2 bg-rose-950/60 border border-rose-500/40 rounded-lg p-2.5 text-rose-200">${escapeHtml(err.message)}</div>`;
+    } finally {
+      isExecutingPython = false;
+      if (el.btnInteractiveStart) el.btnInteractiveStart.disabled = false;
+      el.btnRunCode.disabled = false;
+      el.btnSubmitGrade.disabled = false;
+    }
+  }
+
+  function startInteractiveRun() {
+    if (isExecutingPython) return;
+    if (!pyodideReady) {
+      showToast('Python 3 runtime is still loading. Please wait a moment.', 'warning');
+      return;
+    }
+    interactiveSession = {
+      code: getEditorCode(),
+      inputs: [],
+      status: 'running'
+    };
+    if (activeConsoleTab !== 'interactive') {
+      switchConsoleTab('interactive');
+    }
+    if (el.interactiveStdinInput) el.interactiveStdinInput.value = '';
+    setInteractiveBadge('idle', 'Running...');
+    advanceInteractiveRun();
+  }
+
+  function submitInteractiveInputLine() {
+    if (interactiveSession.status !== 'waiting_input' || isExecutingPython) return;
+    const val = el.interactiveStdinInput ? el.interactiveStdinInput.value : '';
+    if (el.interactiveStdinInput) el.interactiveStdinInput.value = '';
+    interactiveSession.inputs.push(val);
+    advanceInteractiveRun();
+  }
+
+  function stopInteractiveRun() {
+    if (interactiveSession.status !== 'waiting_input') return;
+    interactiveSession.status = 'stopped';
+    setInteractiveBadge('stopped', 'Stopped');
+    el.interactiveInputForm?.classList.add('hidden');
+    if (el.interactiveOutputStream) {
+      el.interactiveOutputStream.innerHTML +=
+        '<div class="mt-2 text-[11px] text-rose-400 italic">--- Stopped by user ---</div>';
     }
   }
 
@@ -4232,7 +4548,21 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     el.btnLoadSolution.addEventListener('click', loadSolutionIntoEditor);
 
     el.tabConsoleRun.addEventListener('click', () => switchConsoleTab('run'));
+    el.tabConsoleInteractive?.addEventListener('click', () => switchConsoleTab('interactive'));
     el.tabConsoleResults.addEventListener('click', () => switchConsoleTab('results'));
+
+    el.btnInteractiveStart?.addEventListener('click', startInteractiveRun);
+    el.btnInteractiveStop?.addEventListener('click', stopInteractiveRun);
+    el.btnInteractiveClear?.addEventListener('click', () => clearInteractiveTerminal(false));
+    el.interactiveInputForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitInteractiveInputLine();
+    });
+    el.interactiveTerminalBox?.addEventListener('click', (e) => {
+      if (interactiveSession.status === 'waiting_input' && e.target !== el.interactiveStdinInput) {
+        el.interactiveStdinInput?.focus();
+      }
+    });
 
     el.btnLoadSampleInput.addEventListener('click', () => {
       const q = getActiveQuestion();
