@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exportedAt": "2026-12-16T02:07:10.691Z",
+  "exportedAt": "2026-12-16T02:07:58.435Z",
   "questions": [
     {
       "id": "starter-1-list-stats",
@@ -43,33 +43,6 @@
         }
       ],
       "source": "teacher"
-    },
-    {
-      "id": "q-mxpgeu6i-tb1cz",
-      "source": "teacher",
-      "title": "Untitled Core D Question",
-      "topic": "1D Lists",
-      "status": "Published",
-      "isStarter": false,
-      "description": "Describe the Hong Kong school scenario and task requirements here.",
-      "input_spec": "Describe each line of input() here.",
-      "output_spec": "Describe the exact expected print() output here.",
-      "sample_input": "3\n10\n20\n30",
-      "sample_output": "60",
-      "starter_code": "# HKDSE ICT Core D\nn = int(input())\n# TODO: Write your solution\n",
-      "solution_code": "# HKDSE ICT Core D (Model Solution)\nn = int(input())\ntotal = 0\nfor i in range(n):\n    total += int(input())\nprint(total)\n",
-      "test_cases": [
-        {
-          "input": "3\n10\n20\n30",
-          "expected_output": "60",
-          "is_hidden": false
-        },
-        {
-          "input": "1\n5",
-          "expected_output": "5",
-          "is_hidden": true
-        }
-      ]
     },
     {
       "id": "q-mxpgkek8-u54nl",
