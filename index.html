@@ -24,7 +24,7 @@
   </script>
 
   <!-- Custom IDE Styles -->
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
 
   <!-- Pyodide (Latest Stable v0.29.3) -->
   <script src="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.js"></script>
@@ -568,20 +568,27 @@
         Optionally, you can configure an OpenAI-compatible chat completions endpoint below (stored only in your browser's <code>localStorage</code> and excluded from exports).
       </div>
       <form id="form-ai-settings" class="space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs text-slate-400">Quick preset:</span>
+          <button id="btn-preset-gemini" type="button"
+                  class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 transition">
+            Fill Gemini 4 Hydrogen Preset
+          </button>
+        </div>
         <div>
           <label for="ai-endpoint-url" class="block text-xs font-medium text-slate-300 mb-1">API Endpoint URL (leave blank for offline mock)</label>
-          <input id="ai-endpoint-url" type="url" placeholder="e.g. https://api.openai.com/v1/chat/completions"
+          <input id="ai-endpoint-url" type="url" placeholder="https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent"
                  class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="ai-api-key" class="block text-xs font-medium text-slate-300 mb-1">API Key</label>
-            <input id="ai-api-key" type="password" placeholder="sk-..."
+            <input id="ai-api-key" type="password" placeholder="AIza... (from Google AI Studio)"
                    class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
           </div>
           <div>
             <label for="ai-model-name" class="block text-xs font-medium text-slate-300 mb-1">Model Name</label>
-            <input id="ai-model-name" type="text" placeholder="e.g. gpt-4o-mini"
+            <input id="ai-model-name" type="text" placeholder="gemini-4-hydrogen"
                    class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
           </div>
         </div>
@@ -638,6 +645,6 @@
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- Application Script -->
-  <script src="app.js"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

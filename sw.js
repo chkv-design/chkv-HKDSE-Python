@@ -3,7 +3,7 @@
    Service Worker for Offline Support After First Load
    ========================================================================== */
 
-const CACHE_NAME = 'hkdse-ict-core-d-v1';
+const CACHE_NAME = 'hkdse-ict-core-d-v3';
 
 const LOCAL_ASSETS = [
   './',
@@ -68,9 +68,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with cache fallback for local files
+  // Network-first (no-store) with cache fallback for local files so edits apply immediately
   event.respondWith(
-    fetch(request)
+    fetch(request, { cache: 'no-store' })
       .then((networkResp) => {
         if (networkResp && networkResp.ok) {
           const clone = networkResp.clone();

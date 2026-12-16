@@ -849,6 +849,7 @@
     btnCloseAiSettings: document.getElementById('btn-close-ai-settings'),
     btnCancelAiSettings: document.getElementById('btn-cancel-ai-settings'),
     btnClearAiSettings: document.getElementById('btn-clear-ai-settings'),
+    btnPresetGemini: document.getElementById('btn-preset-gemini'),
 
     modalSolution: document.getElementById('modal-solution'),
     solutionModalTitle: document.getElementById('solution-modal-title'),
@@ -921,7 +922,7 @@
       toast.style.transform = 'translateY(6px)';
       toast.style.transition = 'all 0.2s ease';
       setTimeout(() => toast.remove(), 220);
-    }, 3400);
+    }, type === 'error' ? 7500 : 3400);
   }
 
   function showConfirm(title, message, okLabel = 'Confirm') {
@@ -1814,30 +1815,76 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
 
       const userPrompt = `Create one brand-new Hong Kong secondary school context Python coding problem for topic: ${targetTopic}. Ensure all test_cases expected_output values are 100% mathematically verified.`;
 
-      const headers = { 'Content-Type': 'application/json' };
-      if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+      const rawEndpoint = endpoint.trim();
+      const targetModel = (model || 'gemini-4-hydrogen').trim();
+      const isNativeGemini =
+        rawEndpoint.includes(':generateContent') ||
+        (rawEndpoint.includes('generativelanguage.googleapis.com') && !rawEndpoint.includes('/openai/'));
 
-      const resp = await fetch(endpoint.trim(), {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model: model || 'gpt-4o-mini',
-          temperature: 0.7,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt }
-          ]
-        })
-      });
+      let resp;
+      if (isNativeGemini) {
+        // Native Gemini REST API (supports AQ. Authorization keys via x-goog-api-key)
+        const geminiUrl = rawEndpoint.includes(':generateContent')
+          ? rawEndpoint.replace('{model}', targetModel)
+          : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`;
+
+        const headers = { 'Content-Type': 'application/json' };
+        if (apiKey) headers['x-goog-api-key'] = apiKey;
+
+        resp = await fetch(geminiUrl, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+            generationConfig: {
+              temperature: 0.7,
+              responseMimeType: 'application/json'
+            }
+          })
+        });
+      } else {
+        // OpenAI-compatible Chat Completions endpoint
+        const headers = { 'Content-Type': 'application/json' };
+        if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+
+        resp = await fetch(rawEndpoint, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model: targetModel,
+            temperature: 0.7,
+            response_format: { type: 'json_object' },
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt }
+            ]
+          })
+        });
+      }
 
       if (!resp.ok) {
-        throw new Error(`AI API returned HTTP ${resp.status}`);
+        let errMsg = `AI API returned HTTP ${resp.status}`;
+        try {
+          const errText = await resp.text();
+          try {
+            const errBody = JSON.parse(errText);
+            const apiMsg = errBody?.error?.message || (Array.isArray(errBody) && errBody[0]?.error?.message);
+            if (apiMsg) errMsg += `: ${apiMsg}`;
+          } catch {
+            if (errText) errMsg += `: ${errText.slice(0, 180)}`;
+          }
+        } catch {}
+        throw new Error(errMsg);
       }
 
       const data = await resp.json();
-      const content = data?.choices?.[0]?.message?.content;
+      let content = isNativeGemini
+        ? data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('')
+        : data?.choices?.[0]?.message?.content;
+
       if (!content) throw new Error('Unexpected AI response format.');
+      content = content.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
       return JSON.parse(content);
     }
 
@@ -2957,6 +3004,12 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     });
     el.btnCloseAiSettings.addEventListener('click', () => el.modalAiSettings.classList.add('hidden'));
     el.btnCancelAiSettings.addEventListener('click', () => el.modalAiSettings.classList.add('hidden'));
+    el.btnPresetGemini?.addEventListener('click', () => {
+      el.aiEndpointUrl.value = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent';
+      el.aiModelName.value = 'gemini-4-hydrogen';
+      el.aiApiKey.focus();
+      showToast('Filled native Gemini 4 Hydrogen endpoint & model. Paste your Gemini API key to save.', 'info');
+    });
     el.btnClearAiSettings.addEventListener('click', () => {
       state.aiConfig = { endpoint: '', apiKey: '', model: '' };
       saveState();
