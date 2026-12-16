@@ -696,9 +696,12 @@
     role: 'student', // 'student' | 'teacher'
     session: null, // { role, email, name, studentClass, classNo, verifiedByGoogle }
     studentSection: 'teacher', // 'teacher' (Part 1: Teacher's Questions) | 'ai' (Part 2: AI Self-Practice)
+    aiSubSection: 'mine', // 'mine' (Student's own AI) | 'teacher' (Teacher-posted AI Self-Practice)
     activeQuestionId: 'starter-1-list-stats',
     activeAiQuestionId: null,
+    activeAiTeacherQuestionId: null,
     activeTeacherQuestionId: 'starter-1-list-stats',
+    teacherSourceFilter: 'ALL', // 'ALL' | 'teacher' | 'ai_teacher'
     teacherTab: 'questions', // 'questions' | 'gradebook'
     studentTopicFilter: 'All',
     questions: getStarterQuestions().map((q) => ({ ...q, source: 'teacher' })),
@@ -728,6 +731,7 @@
   let teacherEditingDraft = null; // In-progress copy of question being edited in Teacher Mode
   let hasCompletedInitialPackSync = false;
   let isSyncingTeacherPack = false;
+  let pendingPackSync = false;
   let lastPackSyncAt = 0;
   let studentAutoSyncTimer = null;
   let isPublishingLive = false;
@@ -846,6 +850,8 @@
     btnResetAll: document.getElementById('btn-reset-all'),
 
     aiGeneratorControls: document.getElementById('ai-generator-controls'),
+    teacherAiTargetWrap: document.getElementById('teacher-ai-target-wrap'),
+    teacherAiTarget: document.getElementById('teacher-ai-target'),
     aiTopicSelect: document.getElementById('ai-topic-select'),
     btnAiGenerate: document.getElementById('btn-ai-generate'),
     btnAiGenerateLabel: document.getElementById('btn-ai-generate-label'),
@@ -862,6 +868,16 @@
     btnRefreshTeacherPack: document.getElementById('btn-refresh-teacher-pack'),
     inputStudentPackFile: document.getElementById('input-student-pack-file'),
     aiPracticeBar: document.getElementById('ai-practice-bar'),
+    btnAiSubMine: document.getElementById('btn-ai-sub-mine'),
+    btnAiSubTeacher: document.getElementById('btn-ai-sub-teacher'),
+    aiSubMineCount: document.getElementById('ai-sub-mine-count'),
+    aiSubTeacherCount: document.getElementById('ai-sub-teacher-count'),
+    aiSubMineBar: document.getElementById('ai-sub-mine-bar'),
+    aiSubTeacherBar: document.getElementById('ai-sub-teacher-bar'),
+    aiMineOwnerLabel: document.getElementById('ai-mine-owner-label'),
+    btnDeleteMyAi: document.getElementById('btn-delete-my-ai'),
+    aiTeacherSyncStatus: document.getElementById('ai-teacher-sync-status'),
+    btnRefreshAiTeacher: document.getElementById('btn-refresh-ai-teacher'),
     btnQuickAiGenerate: document.getElementById('btn-quick-ai-generate'),
     studentQuestionSelect: document.getElementById('student-question-select'),
     studentTopicPills: document.getElementById('student-topic-pills'),
@@ -900,6 +916,7 @@
     teacherQuestionsPanel: document.getElementById('teacher-questions-panel'),
     teacherGradebookPanel: document.getElementById('teacher-gradebook-panel'),
     teacherSearchQ: document.getElementById('teacher-search-q'),
+    teacherSourcePills: document.getElementById('teacher-source-pills'),
     teacherQuestionList: document.getElementById('teacher-question-list'),
     teacherEditorPane: document.getElementById('teacher-editor-pane'),
     gradebookKpis: document.getElementById('gradebook-kpis'),
@@ -1233,14 +1250,24 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   // --------------------------------------------------------------------------
   // 8. MONACO EDITOR INTEGRATION
   // --------------------------------------------------------------------------
+  function getActiveQuestionIdForView() {
+    if (state.studentSection !== 'ai') return state.activeQuestionId;
+    return state.aiSubSection === 'teacher' ? state.activeAiTeacherQuestionId : state.activeAiQuestionId;
+  }
+
+  function setActiveQuestionIdForView(qid) {
+    if (state.studentSection !== 'ai') state.activeQuestionId = qid;
+    else if (state.aiSubSection === 'teacher') state.activeAiTeacherQuestionId = qid;
+    else state.activeAiQuestionId = qid;
+  }
+
   function getActiveQuestion() {
     const pool = getStudentSectionQuestions();
-    const targetId = state.studentSection === 'ai' ? state.activeAiQuestionId : state.activeQuestionId;
+    const targetId = getActiveQuestionIdForView();
     let q = pool.find((item) => item.id === targetId);
     if (!q && pool.length > 0) {
       q = pool[0];
-      if (state.studentSection === 'ai') state.activeAiQuestionId = q.id;
-      else state.activeQuestionId = q.id;
+      setActiveQuestionIdForView(q.id);
     }
     return q || null;
   }
@@ -1360,26 +1387,75 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   // 9. STUDENT MODE: RENDERING, RUNNING & GRADING
   // --------------------------------------------------------------------------
   function getPublishedQuestions() {
-    return state.questions.filter((q) => q.status === 'Published' && q.source !== 'ai_student');
+    return state.questions.filter(
+      (q) => q.status === 'Published' && q.source !== 'ai_student' && q.source !== 'ai_teacher'
+    );
+  }
+
+  function getTeacherAiPracticeQuestions() {
+    return state.questions.filter((q) => q.status === 'Published' && q.source === 'ai_teacher');
+  }
+
+  function getStudentOwnAiQuestions() {
+    const currentEmail = (state.session?.email || '').trim().toLowerCase();
+    return state.questions.filter((q) => {
+      if (q.source !== 'ai_student') return false;
+      if (!q.ownerEmail || !currentEmail) return true;
+      return q.ownerEmail.toLowerCase() === currentEmail;
+    });
   }
 
   function getAiPracticeQuestions() {
-    return state.questions.filter((q) => q.source === 'ai_student');
+    return [...getStudentOwnAiQuestions(), ...getTeacherAiPracticeQuestions()];
   }
 
   function getStudentSectionQuestions() {
-    return state.studentSection === 'ai' ? getAiPracticeQuestions() : getPublishedQuestions();
+    if (state.studentSection !== 'ai') return getPublishedQuestions();
+    return state.aiSubSection === 'teacher' ? getTeacherAiPracticeQuestions() : getStudentOwnAiQuestions();
   }
 
   function updateAiToolbarVisibility() {
     if (!el.aiGeneratorControls) return;
-    const showAi =
-      (state.role === 'teacher') ||
-      (state.role === 'student' && state.studentSection === 'ai');
+    const isTeacher = state.role === 'teacher';
+    const showAi = isTeacher || (state.role === 'student' && state.studentSection === 'ai');
     if (showAi) {
       el.aiGeneratorControls.classList.remove('hidden');
     } else {
       el.aiGeneratorControls.classList.add('hidden');
+    }
+    if (el.teacherAiTargetWrap) {
+      el.teacherAiTargetWrap.classList.toggle('hidden', !isTeacher);
+    }
+  }
+
+  function switchAiSubSection(subSection, shouldRender = true) {
+    state.aiSubSection = subSection === 'teacher' ? 'teacher' : 'mine';
+    saveState();
+
+    const isTeacherAi = state.aiSubSection === 'teacher';
+    if (el.btnAiSubMine && el.btnAiSubTeacher) {
+      el.btnAiSubMine.className = !isTeacherAi
+        ? 'px-2 py-1 rounded text-[11px] font-semibold bg-violet-600 text-white transition flex items-center justify-center gap-1.5'
+        : 'px-2 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5';
+      el.btnAiSubTeacher.className = isTeacherAi
+        ? 'px-2 py-1 rounded text-[11px] font-semibold bg-sky-600 text-white transition flex items-center justify-center gap-1.5'
+        : 'px-2 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5';
+    }
+    el.aiSubMineBar?.classList.toggle('hidden', isTeacherAi);
+    el.aiSubTeacherBar?.classList.toggle('hidden', !isTeacherAi);
+
+    if (el.aiMineOwnerLabel) {
+      const email = state.session?.email;
+      el.aiMineOwnerLabel.textContent = email
+        ? `Saved for ${email}`
+        : 'Saved locally for your account.';
+    }
+
+    if (isTeacherAi && state.session?.role !== 'teacher') {
+      scheduleStudentPackSync(false);
+    }
+    if (shouldRender) {
+      renderStudentProblem();
     }
   }
 
@@ -1395,6 +1471,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         'px-2.5 py-1.5 rounded-md text-xs font-semibold bg-violet-600 text-white transition flex items-center justify-center gap-1.5';
       el.teacherPackBar.classList.add('hidden');
       el.aiPracticeBar.classList.remove('hidden');
+      switchAiSubSection(state.aiSubSection || 'mine', false);
     } else {
       el.btnPartTeacher.className =
         'px-2.5 py-1.5 rounded-md text-xs font-semibold bg-sky-600 text-white transition flex items-center justify-center gap-1.5';
@@ -1418,9 +1495,14 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
 
   function renderStudentQuestionSelect() {
     const teacherQs = getPublishedQuestions();
-    const aiQs = getAiPracticeQuestions();
+    const myAiQs = getStudentOwnAiQuestions();
+    const teacherAiQs = getTeacherAiPracticeQuestions();
+    const aiQs = [...myAiQs, ...teacherAiQs];
+
     if (el.partTeacherCount) el.partTeacherCount.textContent = teacherQs.length;
     if (el.partAiCount) el.partAiCount.textContent = aiQs.length;
+    if (el.aiSubMineCount) el.aiSubMineCount.textContent = myAiQs.length;
+    if (el.aiSubTeacherCount) el.aiSubTeacherCount.textContent = teacherAiQs.length;
 
     const pool = getStudentSectionQuestions();
     const filtered =
@@ -1439,13 +1521,21 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     el.studentQuestionSelect.innerHTML = '';
 
     if (filtered.length === 0) {
+      el.btnDeleteMyAi?.classList.add('hidden');
       const opt = document.createElement('option');
       opt.value = '';
       if (state.studentSection === 'ai') {
-        opt.textContent =
-          aiQs.length === 0
-            ? 'No AI practice questions yet — click Generate New Question'
-            : `No AI practice questions under "${state.studentTopicFilter}"`;
+        if (state.aiSubSection === 'teacher') {
+          opt.textContent =
+            teacherAiQs.length === 0
+              ? 'No teacher AI practice questions posted yet'
+              : `No teacher AI practice questions under "${state.studentTopicFilter}"`;
+        } else {
+          opt.textContent =
+            myAiQs.length === 0
+              ? 'No personal AI questions yet — click Generate New Question'
+              : `No personal AI questions under "${state.studentTopicFilter}"`;
+        }
       } else {
         opt.textContent =
           teacherQs.length === 0
@@ -1456,14 +1546,18 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       return;
     }
 
-    const activeId = state.studentSection === 'ai' ? state.activeAiQuestionId : state.activeQuestionId;
+    const activeId = getActiveQuestionIdForView();
     if (!filtered.some((q) => q.id === activeId)) {
-      if (state.studentSection === 'ai') state.activeAiQuestionId = filtered[0].id;
-      else state.activeQuestionId = filtered[0].id;
+      setActiveQuestionIdForView(filtered[0].id);
       saveState();
     }
 
-    const currentSelectedId = state.studentSection === 'ai' ? state.activeAiQuestionId : state.activeQuestionId;
+    const currentSelectedId = getActiveQuestionIdForView();
+    if (el.btnDeleteMyAi) {
+      const showDel = state.studentSection === 'ai' && state.aiSubSection !== 'teacher';
+      el.btnDeleteMyAi.classList.toggle('hidden', !showDel);
+    }
+
     filtered.forEach((q, idx) => {
       const best = getBestScoreForQuestion(q.id);
       const badge = best === 100 ? '✓ ' : best !== null ? `(${best}%) ` : '';
@@ -1475,24 +1569,58 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     });
   }
 
+  async function deleteCurrentStudentAiQuestion() {
+    if (state.studentSection !== 'ai' || state.aiSubSection === 'teacher') return;
+    const q = getActiveQuestion();
+    if (!q || q.source !== 'ai_student') return;
+    const ok = await showConfirm(
+      'Delete My AI Question',
+      `Delete "${q.title}" from your personal AI Self-Practice bank?`,
+      'Delete'
+    );
+    if (!ok) return;
+    state.questions = state.questions.filter((item) => item.id !== q.id);
+    delete state.drafts[q.id];
+    const remaining = getStudentOwnAiQuestions();
+    state.activeAiQuestionId = remaining[0]?.id || null;
+    saveState();
+    renderStudentProblem();
+    showToast('Deleted question from your AI Self-Practice.', 'info');
+  }
+
   function renderStudentProblem() {
     renderStudentQuestionSelect();
     const q = getActiveQuestion();
 
     if (!q) {
       if (state.studentSection === 'ai') {
-        el.problemStatementBody.innerHTML = `
-          <div class="bg-slate-900 border border-slate-800 rounded-xl p-6 text-center space-y-3">
-            <p class="text-sm font-semibold text-white">Part 2: AI Self-Practice</p>
-            <p class="text-xs text-slate-400 leading-relaxed">
-              Generate unlimited HKDSE ICT Core D Python practice problems tailored to your chosen topic.
-            </p>
-            <button type="button" data-action="empty-ai-gen"
-                    class="px-4 py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-violet-600 to-sky-600 hover:from-violet-500 hover:to-sky-500 text-white shadow transition">
-              Generate Your First AI Practice Question
-            </button>
-          </div>`;
-        el.problemStatementBody.querySelector('[data-action="empty-ai-gen"]')?.addEventListener('click', handleGenerateNewQuestion);
+        if (state.aiSubSection === 'teacher') {
+          el.problemStatementBody.innerHTML = `
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-6 text-center space-y-3">
+              <p class="text-sm font-semibold text-white">AI Self-Practice · Posted by Teacher</p>
+              <p class="text-xs text-slate-400 leading-relaxed">
+                No teacher-posted AI Self-Practice questions yet. Click <strong>Refresh</strong> above to check for updates, or switch to <strong>My AI Questions</strong> to generate your own.
+              </p>
+              <button type="button" data-action="switch-ai-mine"
+                      class="px-4 py-2 rounded-lg text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white shadow transition">
+                Go to My AI Questions
+              </button>
+            </div>`;
+          el.problemStatementBody.querySelector('[data-action="switch-ai-mine"]')?.addEventListener('click', () => switchAiSubSection('mine'));
+        } else {
+          el.problemStatementBody.innerHTML = `
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-6 text-center space-y-3">
+              <p class="text-sm font-semibold text-white">AI Self-Practice · My AI Questions</p>
+              <p class="text-xs text-slate-400 leading-relaxed">
+                Generate unlimited HKDSE ICT Core D Python practice problems saved privately for your account.
+              </p>
+              <button type="button" data-action="empty-ai-gen"
+                      class="px-4 py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-violet-600 to-sky-600 hover:from-violet-500 hover:to-sky-500 text-white shadow transition">
+                Generate Your First AI Practice Question
+              </button>
+            </div>`;
+          el.problemStatementBody.querySelector('[data-action="empty-ai-gen"]')?.addEventListener('click', handleGenerateNewQuestion);
+        }
       } else {
         el.problemStatementBody.innerHTML = `
           <div class="bg-slate-900 border border-slate-800 rounded-xl p-6 text-center space-y-2">
@@ -2147,28 +2275,41 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       const newQuestion = validateQuestionPayload(rawJson);
 
       if (state.role === 'teacher') {
-        newQuestion.source = 'teacher';
+        const targetSource = el.teacherAiTarget?.value === 'ai_teacher' ? 'ai_teacher' : 'teacher';
+        newQuestion.source = targetSource;
+        newQuestion.status = 'Published';
         state.questions.push(newQuestion);
         state.activeTeacherQuestionId = newQuestion.id;
-        state.activeQuestionId = newQuestion.id;
+        if (targetSource === 'ai_teacher') {
+          state.activeAiTeacherQuestionId = newQuestion.id;
+        } else {
+          state.activeQuestionId = newQuestion.id;
+        }
+        if (state.teacherSourceFilter && state.teacherSourceFilter !== 'ALL' && state.teacherSourceFilter !== targetSource) {
+          state.teacherSourceFilter = 'ALL';
+        }
         teacherEditingDraft = JSON.parse(JSON.stringify(newQuestion));
         teacherFormDirty = false;
         saveState();
         renderTeacherWorkspace();
+        publishTeacherPackToGitHub(true);
+        const destLabel = targetSource === 'ai_teacher' ? "AI Self-Practice" : "Teacher's Questions";
+        showToast(`Generated "${newQuestion.title}" -> ${destLabel}`, 'success');
       } else {
         newQuestion.source = 'ai_student';
+        newQuestion.ownerEmail = (state.session?.email || '').trim().toLowerCase();
         state.questions.push(newQuestion);
         state.studentSection = 'ai';
+        state.aiSubSection = 'mine';
         state.activeAiQuestionId = newQuestion.id;
         if (state.studentTopicFilter !== 'All' && state.studentTopicFilter !== newQuestion.topic) {
           state.studentTopicFilter = 'All';
         }
         saveState();
         switchStudentSection('ai');
+        showToast(`Generated "${newQuestion.title}" [${newQuestion.topic}] (saved to My AI Questions)`, 'success');
       }
       updateTeacherBadges();
-
-      showToast(`Generated "${newQuestion.title}" [${newQuestion.topic}]`, 'success');
     } catch (err) {
       console.error('Question generation error:', err);
       showToast(`Generation failed: ${err.message}`, 'error');
@@ -2239,12 +2380,24 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
 
   function renderTeacherQuestionList() {
     const query = (el.teacherSearchQ.value || '').trim().toLowerCase();
-    const list = getTeacherQuestions().filter(
-      (q) =>
+    const srcFilter = state.teacherSourceFilter || 'ALL';
+
+    el.teacherSourcePills?.querySelectorAll('.teacher-src-pill').forEach((btn) => {
+      const active = btn.dataset.source === srcFilter;
+      btn.className = active
+        ? 'teacher-src-pill px-2 py-1 rounded text-[11px] font-semibold bg-sky-600 text-white transition'
+        : 'teacher-src-pill px-2 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white transition';
+    });
+
+    const list = getTeacherQuestions().filter((q) => {
+      const qSrc = q.source === 'ai_teacher' ? 'ai_teacher' : 'teacher';
+      const matchesSrc = srcFilter === 'ALL' || qSrc === srcFilter;
+      const matchesQuery =
         !query ||
         q.title.toLowerCase().includes(query) ||
-        q.topic.toLowerCase().includes(query)
-    );
+        q.topic.toLowerCase().includes(query);
+      return matchesSrc && matchesQuery;
+    });
 
     if (list.length === 0) {
       el.teacherQuestionList.innerHTML = `<p class="text-xs text-slate-500 p-4 text-center">No matching questions.</p>`;
@@ -2255,6 +2408,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       .map((q) => {
         const isSelected = q.id === state.activeTeacherQuestionId;
         const isPublished = q.status === 'Published';
+        const isAiTeacher = q.source === 'ai_teacher';
         return `
           <div data-q-id="${escapeHtml(q.id)}"
                class="teacher-q-card cursor-pointer rounded-xl border p-3 transition ${
@@ -2268,6 +2422,13 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
                 <div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-medium border ${getTopicBadgeClass(q.topic)}">
                     ${escapeHtml(q.topic)}
+                  </span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+                    isAiTeacher
+                      ? 'bg-violet-500/15 text-violet-300 border-violet-500/30'
+                      : 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
+                  }">
+                    ${isAiTeacher ? 'AI Practice' : "Teacher's Qs"}
                   </span>
                   <span class="text-[11px] text-slate-400">${q.test_cases.length} cases</span>
                 </div>
@@ -2390,7 +2551,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   function createBlankQuestion() {
     const newQ = {
       id: generateId('q'),
-      source: 'teacher',
+      source: state.teacherSourceFilter === 'ai_teacher' ? 'ai_teacher' : 'teacher',
       title: 'Untitled Core D Question',
       topic: '1D Lists',
       status: 'Draft',
@@ -2490,11 +2651,18 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         </div>
 
         <!-- Metadata Row -->
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
           <div class="md:col-span-2">
             <label class="block text-xs font-medium text-slate-300 mb-1">Question Title</label>
             <input id="tq-title" type="text" value="${escapeHtml(draft.title)}"
                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Student Section</label>
+            <select id="tq-source" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+              <option value="teacher" ${draft.source !== 'ai_teacher' ? 'selected' : ''}>Teacher's Questions</option>
+              <option value="ai_teacher" ${draft.source === 'ai_teacher' ? 'selected' : ''}>AI Self-Practice (Teacher)</option>
+            </select>
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-300 mb-1">Core D Topic</label>
@@ -2613,13 +2781,14 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       if (node.tagName === 'SELECT') {
         node.addEventListener('change', () => {
           handler();
-          if (key === 'status') {
+          if (key === 'status' || key === 'source') {
             saveTeacherQuestion();
           }
         });
       }
     };
     syncField('tq-title', 'title');
+    syncField('tq-source', 'source');
     syncField('tq-topic', 'topic');
     syncField('tq-status', 'status');
     syncField('tq-description', 'description');
@@ -3193,7 +3362,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       .filter((raw) => raw && raw.id && raw.title)
       .map((raw) => ({
         ...raw,
-        source: 'teacher',
+        source: raw.source === 'ai_teacher' ? 'ai_teacher' : 'teacher',
         status: raw.status || 'Published'
       }));
 
@@ -3218,7 +3387,8 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       return changed;
     }
 
-    // For students, keep teacher-posted questions strictly in sync with the pack (preserving AI Self-Practice)
+    // For students, keep teacher-posted questions (both Teacher's Qs and Teacher's AI Practice) strictly in sync
+    // while preserving each student's personal AI Self-Practice (ai_student) untouched
     const aiStudentQs = state.questions.filter((q) => q.source === 'ai_student');
     const prevTeacherQs = state.questions.filter((q) => q.source !== 'ai_student');
     const prevTeacherJson = JSON.stringify(prevTeacherQs);
@@ -3226,20 +3396,28 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
 
     if (prevTeacherJson !== nextTeacherJson) {
       // Flush active editor draft before updating question state so typing is never lost
-      const prevActiveId = state.activeQuestionId;
-      if (state.role === 'student' && state.studentSection !== 'ai' && prevActiveId && monacoReady) {
+      const prevActiveId = getActiveQuestionIdForView();
+      const isViewingTeacherSynced =
+        state.studentSection !== 'ai' || state.aiSubSection === 'teacher';
+      if (state.role === 'student' && isViewingTeacherSynced && prevActiveId && monacoReady) {
         state.drafts[prevActiveId] = getEditorCode();
       }
 
       const prevActiveQ = prevTeacherQs.find((q) => q.id === prevActiveId);
       const nextActiveQ = normalizedTeacherList.find((q) => q.id === prevActiveId);
       const activeQuestionUnchanged =
-        Boolean(prevActiveQ && nextActiveQ) &&
-        JSON.stringify(prevActiveQ) === JSON.stringify(nextActiveQ);
+        !isViewingTeacherSynced ||
+        (Boolean(prevActiveQ && nextActiveQ) &&
+          JSON.stringify(prevActiveQ) === JSON.stringify(nextActiveQ));
 
       state.questions = [...normalizedTeacherList, ...aiStudentQs];
-      if (!normalizedTeacherList.some((q) => q.id === state.activeQuestionId)) {
-        state.activeQuestionId = normalizedTeacherList[0]?.id || null;
+      const mainTeacherQs = normalizedTeacherList.filter((q) => q.source !== 'ai_teacher');
+      const aiTeacherQs = normalizedTeacherList.filter((q) => q.source === 'ai_teacher');
+      if (!mainTeacherQs.some((q) => q.id === state.activeQuestionId)) {
+        state.activeQuestionId = mainTeacherQs[0]?.id || null;
+      }
+      if (!aiTeacherQs.some((q) => q.id === state.activeAiTeacherQuestionId)) {
+        state.activeAiTeacherQuestionId = aiTeacherQs[0]?.id || null;
       }
       saveState();
       if (state.role === 'student') {
@@ -3259,7 +3437,10 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     if (!window.location.protocol.startsWith('http')) return;
     // Never overwrite a teacher's local Question Manager edits automatically on startup
     if (quiet && state.session?.role === 'teacher') return;
-    if (isSyncingTeacherPack) return;
+    if (isSyncingTeacherPack) {
+      pendingPackSync = true;
+      return;
+    }
 
     isSyncingTeacherPack = true;
     lastPackSyncAt = Date.now();
@@ -3312,6 +3493,9 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       if (el.teacherPackSyncStatus) {
         el.teacherPackSyncStatus.textContent = `Auto-synced ${timeLabel}`;
       }
+      if (el.aiTeacherSyncStatus) {
+        el.aiTeacherSyncStatus.textContent = `Auto-synced ${timeLabel}`;
+      }
 
       if (!quiet) {
         showToast(
@@ -3326,6 +3510,10 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       hasCompletedInitialPackSync = true;
     } finally {
       isSyncingTeacherPack = false;
+      if (pendingPackSync) {
+        pendingPackSync = false;
+        loadTeacherPackFromServer(true);
+      }
     }
   }
 
@@ -3852,8 +4040,12 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     // Student Mode 2-Part Switcher & Teacher Pack Sync
     el.btnPartTeacher?.addEventListener('click', () => switchStudentSection('teacher'));
     el.btnPartAi?.addEventListener('click', () => switchStudentSection('ai'));
+    el.btnAiSubMine?.addEventListener('click', () => switchAiSubSection('mine'));
+    el.btnAiSubTeacher?.addEventListener('click', () => switchAiSubSection('teacher'));
+    el.btnDeleteMyAi?.addEventListener('click', deleteCurrentStudentAiQuestion);
     el.btnQuickAiGenerate?.addEventListener('click', handleGenerateNewQuestion);
     el.btnRefreshTeacherPack?.addEventListener('click', () => loadTeacherPackFromServer(false));
+    el.btnRefreshAiTeacher?.addEventListener('click', () => loadTeacherPackFromServer(false));
     el.inputStudentPackFile?.addEventListener('change', (ev) => {
       const file = ev.target.files?.[0];
       ev.target.value = '';
@@ -3924,8 +4116,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     // Student Mode controls
     el.studentQuestionSelect.addEventListener('change', () => {
       if (!el.studentQuestionSelect.value) return;
-      if (state.studentSection === 'ai') state.activeAiQuestionId = el.studentQuestionSelect.value;
-      else state.activeQuestionId = el.studentQuestionSelect.value;
+      setActiveQuestionIdForView(el.studentQuestionSelect.value);
       saveState();
       const q = getActiveQuestion();
       if (q) el.consoleStdin.value = q.sample_input;
@@ -4048,6 +4239,13 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       showToast('Access & Live Sync settings saved.', 'success');
     });
     el.teacherSearchQ.addEventListener('input', renderTeacherQuestionList);
+    el.teacherSourcePills?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.teacher-src-pill');
+      if (!btn) return;
+      state.teacherSourceFilter = btn.dataset.source || 'ALL';
+      saveState();
+      renderTeacherQuestionList();
+    });
 
     el.gbFilterStudent.addEventListener('input', renderGradebookView);
     el.gbFilterQuestion.addEventListener('change', renderGradebookView);

@@ -24,7 +24,7 @@
   </script>
 
   <!-- Custom IDE Styles -->
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=11" />
 
   <!-- Pyodide (Latest Stable v0.29.3) -->
   <script src="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.js"></script>
@@ -297,6 +297,15 @@
 
     <!-- AI Question Generator Controls (shown in AI Self-Practice & Teacher Mode) -->
     <div id="ai-generator-controls" class="flex items-center gap-2 flex-wrap">
+      <div id="teacher-ai-target-wrap" class="hidden flex items-center gap-1.5">
+        <label for="teacher-ai-target" class="text-xs text-slate-400 font-medium">Post to:</label>
+        <select id="teacher-ai-target"
+                class="bg-slate-800 border border-slate-700 text-violet-300 text-xs font-medium rounded-md px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-violet-500">
+          <option value="ai_teacher">AI Self-Practice (Students)</option>
+          <option value="teacher">Teacher's Questions</option>
+        </select>
+      </div>
+
       <label for="ai-topic-select" class="text-xs text-slate-400 font-medium">Topic:</label>
       <select id="ai-topic-select"
               class="bg-slate-800 border border-slate-700 text-slate-200 text-xs rounded-md px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500">
@@ -372,12 +381,39 @@
           </div>
         </div>
 
-        <!-- AI Practice Hint (shown in Part 2: AI Self-Practice) -->
-        <div id="ai-practice-bar" class="hidden flex items-center justify-between gap-2 text-[11px] text-violet-300 bg-violet-500/10 border border-violet-500/20 rounded-md px-2.5 py-1.5">
-          <span>Generate unlimited Core D practice questions above.</span>
-          <button id="btn-quick-ai-generate" type="button" class="shrink-0 font-semibold text-sky-300 hover:text-white underline">
-            + Generate Now
-          </button>
+        <!-- Two-Part AI Self-Practice Sub-Switcher (shown in Part 2: AI Self-Practice) -->
+        <div id="ai-practice-bar" class="hidden space-y-2">
+          <div class="grid grid-cols-2 bg-slate-950 p-1 rounded-lg border border-slate-800 gap-1">
+            <button id="btn-ai-sub-mine" type="button"
+                    class="px-2 py-1 rounded text-[11px] font-semibold bg-violet-600 text-white transition flex items-center justify-center gap-1.5">
+              My AI Questions
+              <span id="ai-sub-mine-count" class="px-1.5 rounded-full text-[10px] bg-black/25">0</span>
+            </button>
+            <button id="btn-ai-sub-teacher" type="button"
+                    class="px-2 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5">
+              Teacher's AI Practice
+              <span id="ai-sub-teacher-count" class="px-1.5 rounded-full text-[10px] bg-slate-800 text-slate-300">0</span>
+            </button>
+          </div>
+
+          <div id="ai-sub-mine-bar" class="flex items-center justify-between gap-2 text-[11px] text-violet-300 bg-violet-500/10 border border-violet-500/20 rounded-md px-2.5 py-1.5">
+            <span id="ai-mine-owner-label" class="truncate">Saved for your student account.</span>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="btn-delete-my-ai" type="button" class="hidden font-medium text-rose-400 hover:text-rose-300">
+                Delete
+              </button>
+              <button id="btn-quick-ai-generate" type="button" class="font-semibold text-sky-300 hover:text-white underline">
+                + Generate Now
+              </button>
+            </div>
+          </div>
+
+          <div id="ai-sub-teacher-bar" class="hidden flex items-center justify-between gap-2 text-[11px] text-slate-400">
+            <span id="ai-teacher-sync-status">AI practice posted by teacher · Auto-syncs</span>
+            <button id="btn-refresh-ai-teacher" type="button" class="text-sky-400 hover:text-sky-300 font-medium shrink-0">
+              Refresh
+            </button>
+          </div>
         </div>
 
         <div class="flex items-center gap-2">
@@ -620,6 +656,11 @@
                  type="text"
                  placeholder="Search questions..."
                  class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          <div id="teacher-source-pills" class="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
+            <button type="button" data-source="ALL" class="teacher-src-pill px-2 py-1 rounded text-[11px] font-semibold bg-sky-600 text-white transition">All</button>
+            <button type="button" data-source="teacher" class="teacher-src-pill px-2 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white transition">Teacher's Qs</button>
+            <button type="button" data-source="ai_teacher" class="teacher-src-pill px-2 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white transition">AI Practice</button>
+          </div>
         </div>
         <div id="teacher-question-list" class="flex-1 overflow-y-auto p-2 space-y-2">
           <!-- Populated dynamically -->
@@ -980,6 +1021,6 @@
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- Application Script -->
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
