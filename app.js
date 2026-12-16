@@ -2605,10 +2605,19 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     const syncField = (id, key) => {
       const node = document.getElementById(id);
       if (!node) return;
-      node.addEventListener('input', () => {
+      const handler = () => {
         teacherEditingDraft[key] = node.value;
         teacherFormDirty = true;
-      });
+      };
+      node.addEventListener('input', handler);
+      if (node.tagName === 'SELECT') {
+        node.addEventListener('change', () => {
+          handler();
+          if (key === 'status') {
+            saveTeacherQuestion();
+          }
+        });
+      }
     };
     syncField('tq-title', 'title');
     syncField('tq-topic', 'topic');
@@ -3336,7 +3345,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       if (document.visibilityState === 'hidden' || navigator.onLine === false) return;
       if (isExecutingPython) return;
       loadTeacherPackFromServer(true);
-    }, 15000);
+    }, 10000);
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
@@ -3363,10 +3372,19 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       return;
     }
 
-    // If user edited fields and clicked "Publish Live to Students" directly, save local edits first
-    if (!silentIfNoToken && teacherFormDirty && teacherEditingDraft) {
-      const saved = saveTeacherQuestion(true);
-      if (!saved) return;
+    // When user clicks "Publish Live to Students", promote the selected Draft (if any) to Published and save edits first
+    let autoPromotedTitle = '';
+    if (!silentIfNoToken) {
+      const activeDraft = ensureTeacherDraft();
+      if (activeDraft && activeDraft.status !== 'Published') {
+        activeDraft.status = 'Published';
+        teacherFormDirty = true;
+        autoPromotedTitle = activeDraft.title || 'Selected question';
+      }
+      if (teacherFormDirty && teacherEditingDraft) {
+        const saved = saveTeacherQuestion(true);
+        if (!saved) return;
+      }
     }
 
     // Serialize concurrent GitHub API PUTs so stale SHA never triggers HTTP 409 Conflict
@@ -3380,7 +3398,9 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     }
 
     isPublishingLive = true;
-    const publishedTeacher = getTeacherQuestions().filter((q) => q.status === 'Published');
+    const allTeacher = getTeacherQuestions();
+    const publishedTeacher = allTeacher.filter((q) => q.status === 'Published');
+    const remainingDraftCount = allTeacher.length - publishedTeacher.length;
     const payload = {
       version: 1,
       exportedAt: new Date().toISOString(),
@@ -3431,8 +3451,13 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         throw new Error(errText);
       }
 
+      const promoNote = autoPromotedTitle ? `Marked "${autoPromotedTitle}" as Published & pushed ` : 'Published ';
+      const draftNote =
+        remainingDraftCount > 0
+          ? ` (${remainingDraftCount} other Draft kept hidden)`
+          : '';
       showToast(
-        `Published ${publishedTeacher.length} question(s) to GitHub! Student browsers auto-sync within ~30–60s (no git push needed).`,
+        `${promoNote}${publishedTeacher.length} question(s) to GitHub!${draftNote} Students auto-sync in ~30–60s.`,
         'success'
       );
     } catch (err) {

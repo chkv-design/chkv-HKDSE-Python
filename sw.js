@@ -3,7 +3,7 @@
    Service Worker for Offline Support After First Load
    ========================================================================== */
 
-const CACHE_NAME = 'hkdse-ict-core-d-v9';
+const CACHE_NAME = 'hkdse-ict-core-d-v10';
 
 const LOCAL_ASSETS = [
   './',
@@ -69,15 +69,18 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Network-first (no-store) with cache fallback for local files so edits apply immediately
+  const isPackJson = isSameOrigin && url.pathname.endsWith('/teacher-questions.json');
+  const cacheKey = isPackJson ? new URL('./teacher-questions.json', self.location).href : request;
+
   event.respondWith(
     fetch(request, { cache: 'no-store' })
       .then((networkResp) => {
         if (networkResp && networkResp.ok) {
           const clone = networkResp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, clone));
         }
         return networkResp;
       })
-      .catch(() => caches.match(request))
+      .catch(() => caches.match(cacheKey))
   );
 });
