@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exportedAt": "2026-12-16T01:47:01.844Z",
+  "exportedAt": "2026-12-16T01:47:23.407Z",
   "questions": [
     {
       "id": "starter-1-list-stats",
@@ -101,7 +101,7 @@
     {
       "id": "q-mxpgzf51-pks8j",
       "source": "teacher",
-      "title": "Untitled Core D Question",
+      "title": "git pull --rebase origin main git push origin main",
       "topic": "1D Lists",
       "status": "Published",
       "isStarter": false,
