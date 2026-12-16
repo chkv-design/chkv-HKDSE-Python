@@ -24,7 +24,7 @@
   </script>
 
   <!-- Custom IDE Styles -->
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
 
   <!-- Pyodide (Latest Stable v0.29.3) -->
   <script src="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.js"></script>
@@ -359,7 +359,7 @@
 
         <!-- Teacher Pack Sync Bar (shown in Part 1: Teacher's Questions) -->
         <div id="teacher-pack-bar" class="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-          <span>Questions posted by your teacher</span>
+          <span id="teacher-pack-sync-status">Questions posted by your teacher · Auto-syncs</span>
           <div class="flex items-center gap-2">
             <button id="btn-refresh-teacher-pack" type="button" class="text-sky-400 hover:text-sky-300 font-medium">
               Refresh
@@ -980,6 +980,6 @@
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- Application Script -->
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>

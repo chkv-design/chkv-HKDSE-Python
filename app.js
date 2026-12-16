@@ -726,6 +726,12 @@
   let isExecutingPython = false;
   let teacherFormDirty = false;
   let teacherEditingDraft = null; // In-progress copy of question being edited in Teacher Mode
+  let hasCompletedInitialPackSync = false;
+  let isSyncingTeacherPack = false;
+  let lastPackSyncAt = 0;
+  let studentAutoSyncTimer = null;
+  let isPublishingLive = false;
+  let pendingLivePublish = null; // { silentIfNoToken: boolean } | null
 
   function loadState() {
     try {
@@ -852,6 +858,7 @@
     partTeacherCount: document.getElementById('part-teacher-count'),
     partAiCount: document.getElementById('part-ai-count'),
     teacherPackBar: document.getElementById('teacher-pack-bar'),
+    teacherPackSyncStatus: document.getElementById('teacher-pack-sync-status'),
     btnRefreshTeacherPack: document.getElementById('btn-refresh-teacher-pack'),
     inputStudentPackFile: document.getElementById('input-student-pack-file'),
     aiPracticeBar: document.getElementById('ai-practice-bar'),
@@ -1395,6 +1402,9 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         'px-2.5 py-1.5 rounded-md text-xs font-semibold text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5';
       el.teacherPackBar.classList.remove('hidden');
       el.aiPracticeBar.classList.add('hidden');
+      if (state.session?.role !== 'teacher') {
+        scheduleStudentPackSync(false);
+      }
     }
     updateAiToolbarVisibility();
     renderStudentProblem();
@@ -2702,15 +2712,15 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     });
   }
 
-  function saveTeacherQuestion() {
-    if (!teacherEditingDraft) return;
+  function saveTeacherQuestion(skipAutoPublish = false) {
+    if (!teacherEditingDraft) return false;
     if (!teacherEditingDraft.title.trim()) {
       showToast('Question title cannot be empty.', 'error');
-      return;
+      return false;
     }
     if (teacherEditingDraft.test_cases.length === 0) {
       showToast('Please add at least 1 test case.', 'error');
-      return;
+      return false;
     }
 
     const idx = state.questions.findIndex((q) => q.id === teacherEditingDraft.id);
@@ -2720,8 +2730,12 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       saveState();
       renderTeacherQuestionManager();
       showToast('Question and test cases saved!', 'success');
-      publishTeacherPackToGitHub(true);
+      if (!skipAutoPublish) {
+        publishTeacherPackToGitHub(true);
+      }
+      return true;
     }
+    return false;
   }
 
   // --------------------------------------------------------------------------
@@ -3197,16 +3211,35 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
 
     // For students, keep teacher-posted questions strictly in sync with the pack (preserving AI Self-Practice)
     const aiStudentQs = state.questions.filter((q) => q.source === 'ai_student');
-    const prevTeacherJson = JSON.stringify(state.questions.filter((q) => q.source !== 'ai_student'));
+    const prevTeacherQs = state.questions.filter((q) => q.source !== 'ai_student');
+    const prevTeacherJson = JSON.stringify(prevTeacherQs);
     const nextTeacherJson = JSON.stringify(normalizedTeacherList);
 
     if (prevTeacherJson !== nextTeacherJson) {
+      // Flush active editor draft before updating question state so typing is never lost
+      const prevActiveId = state.activeQuestionId;
+      if (state.role === 'student' && state.studentSection !== 'ai' && prevActiveId && monacoReady) {
+        state.drafts[prevActiveId] = getEditorCode();
+      }
+
+      const prevActiveQ = prevTeacherQs.find((q) => q.id === prevActiveId);
+      const nextActiveQ = normalizedTeacherList.find((q) => q.id === prevActiveId);
+      const activeQuestionUnchanged =
+        Boolean(prevActiveQ && nextActiveQ) &&
+        JSON.stringify(prevActiveQ) === JSON.stringify(nextActiveQ);
+
       state.questions = [...normalizedTeacherList, ...aiStudentQs];
       if (!normalizedTeacherList.some((q) => q.id === state.activeQuestionId)) {
         state.activeQuestionId = normalizedTeacherList[0]?.id || null;
       }
       saveState();
-      if (state.role === 'student') renderStudentProblem();
+      if (state.role === 'student') {
+        if (activeQuestionUnchanged) {
+          renderStudentQuestionSelect();
+        } else {
+          renderStudentProblem();
+        }
+      }
       updateTeacherBadges();
       return normalizedTeacherList.length;
     }
@@ -3217,40 +3250,101 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     if (!window.location.protocol.startsWith('http')) return;
     // Never overwrite a teacher's local Question Manager edits automatically on startup
     if (quiet && state.session?.role === 'teacher') return;
+    if (isSyncingTeacherPack) return;
+
+    isSyncingTeacherPack = true;
+    lastPackSyncAt = Date.now();
 
     const isLocalHost =
       window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
     const repo = (state.authConfig?.githubRepo || DEFAULT_GITHUB_REPO).trim();
+    const cacheBust = Date.now();
+    // ./teacher-questions.json respects ?t= cache-busting cleanly after Pages deploy (~30s),
+    // while raw.githubusercontent.com can cache up to 300s (max-age=300). Fetch both and pick newest exportedAt.
     const urls = isLocalHost
-      ? [`./teacher-questions.json?t=${Date.now()}`]
+      ? [`./teacher-questions.json?t=${cacheBust}`]
       : [
-          `https://raw.githubusercontent.com/${repo}/main/teacher-questions.json?t=${Date.now()}`,
-          `./teacher-questions.json?t=${Date.now()}`
+          `./teacher-questions.json?t=${cacheBust}`,
+          `https://raw.githubusercontent.com/${repo}/main/teacher-questions.json?t=${cacheBust}`
         ];
 
-    for (const url of urls) {
-      try {
-        const resp = await fetch(url, { cache: 'no-store' });
-        if (!resp.ok) continue;
-        const parsed = await resp.json();
-        const list = Array.isArray(parsed) ? parsed : parsed?.questions;
-        const count = mergeTeacherPackQuestions(list);
+    try {
+      const settled = await Promise.allSettled(
+        urls.map(async (url, idx) => {
+          const resp = await fetch(url, { cache: 'no-store' });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const parsed = await resp.json();
+          const list = Array.isArray(parsed) ? parsed : parsed?.questions;
+          if (!Array.isArray(list)) throw new Error('Invalid question pack');
+          const ts = parsed?.exportedAt ? Date.parse(parsed.exportedAt) || 0 : 0;
+          return { list, ts, idx };
+        })
+      );
+
+      const candidates = settled
+        .filter((r) => r.status === 'fulfilled')
+        .map((r) => r.value)
+        .sort((a, b) => (b.ts !== a.ts ? b.ts - a.ts : a.idx - b.idx));
+
+      if (candidates.length === 0) {
         if (!quiet) {
-          showToast(
-            count > 0
-              ? `Synced ${count} teacher question(s).`
-              : 'Teacher questions are already up to date.',
-            'success'
-          );
+          showToast('Could not fetch teacher-questions.json (offline or not found).', 'warning');
         }
         return;
-      } catch {
-        // try next source
       }
+
+      const best = candidates[0];
+      const count = mergeTeacherPackQuestions(best.list);
+      const timeLabel = new Date().toLocaleTimeString('en-HK', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+      if (el.teacherPackSyncStatus) {
+        el.teacherPackSyncStatus.textContent = `Auto-synced ${timeLabel}`;
+      }
+
+      if (!quiet) {
+        showToast(
+          count > 0
+            ? `Synced ${count} teacher question(s).`
+            : 'Teacher questions are already up to date.',
+          'success'
+        );
+      } else if (hasCompletedInitialPackSync && count > 0 && state.session?.role === 'student') {
+        showToast(`Synced ${count} updated question(s) from your teacher!`, 'info');
+      }
+      hasCompletedInitialPackSync = true;
+    } finally {
+      isSyncingTeacherPack = false;
     }
-    if (!quiet) {
-      showToast('Could not fetch teacher-questions.json (offline or not found).', 'warning');
-    }
+  }
+
+  function scheduleStudentPackSync(respectCooldown = true) {
+    if (!window.location.protocol.startsWith('http')) return;
+    if (state.session?.role === 'teacher') return;
+    if (document.visibilityState === 'hidden' || navigator.onLine === false) return;
+    if (isExecutingPython || isSyncingTeacherPack) return;
+    if (respectCooldown && Date.now() - lastPackSyncAt < 4000) return;
+    loadTeacherPackFromServer(true);
+  }
+
+  function startStudentAutoSyncLoop() {
+    if (studentAutoSyncTimer) return;
+    studentAutoSyncTimer = setInterval(() => {
+      if (state.session?.role === 'teacher') return;
+      if (document.visibilityState === 'hidden' || navigator.onLine === false) return;
+      if (isExecutingPython) return;
+      loadTeacherPackFromServer(true);
+    }, 15000);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        scheduleStudentPackSync(true);
+      }
+    });
+    window.addEventListener('focus', () => scheduleStudentPackSync(true));
+    window.addEventListener('online', () => scheduleStudentPackSync(false));
   }
 
   async function publishTeacherPackToGitHub(silentIfNoToken = false) {
@@ -3269,6 +3363,23 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       return;
     }
 
+    // If user edited fields and clicked "Publish Live to Students" directly, save local edits first
+    if (!silentIfNoToken && teacherFormDirty && teacherEditingDraft) {
+      const saved = saveTeacherQuestion(true);
+      if (!saved) return;
+    }
+
+    // Serialize concurrent GitHub API PUTs so stale SHA never triggers HTTP 409 Conflict
+    if (isPublishingLive) {
+      pendingLivePublish = {
+        silentIfNoToken: pendingLivePublish
+          ? pendingLivePublish.silentIfNoToken && silentIfNoToken
+          : silentIfNoToken
+      };
+      return;
+    }
+
+    isPublishingLive = true;
     const publishedTeacher = getTeacherQuestions().filter((q) => q.status === 'Published');
     const payload = {
       version: 1,
@@ -3321,15 +3432,21 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       }
 
       showToast(
-        `Published live (${publishedTeacher.length} question(s))! Students will sync automatically on login or Refresh.`,
+        `Published ${publishedTeacher.length} question(s) to GitHub! Student browsers auto-sync within ~30–60s (no git push needed).`,
         'success'
       );
     } catch (err) {
       console.error('Live publish failed:', err);
       showToast(`Live publish failed: ${err.message}`, 'error');
     } finally {
+      isPublishingLive = false;
       if (el.btnPublishLive) {
         el.btnPublishLive.disabled = false;
+      }
+      if (pendingLivePublish) {
+        const nextReq = pendingLivePublish;
+        pendingLivePublish = null;
+        publishTeacherPackToGitHub(nextReq.silentIfNoToken);
       }
     }
   }
@@ -3951,6 +4068,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     applySessionUI();
     initPyodideRuntime();
     loadTeacherPackFromServer(true);
+    startStudentAutoSyncLoop();
     registerOfflineServiceWorker();
   }
 
