@@ -1,9 +1,10 @@
 {
   "version": 1,
+  "exportedAt": "2026-12-16T01:33:05.176Z",
   "questions": [
     {
       "id": "starter-1-list-stats",
-      "title": "SBA Mark Analyser (List Statistics)",
+      "title": "test",
       "topic": "1D Lists",
       "status": "Published",
       "isStarter": true,
@@ -38,90 +39,6 @@
         {
           "input": "6\n75\n75\n75\n75\n75\n75",
           "expected_output": "Max: 75\nMin: 75\nAverage: 75.00\nPass: 6",
-          "is_hidden": true
-        }
-      ],
-      "source": "teacher"
-    },
-    {
-      "id": "starter-2-linear-search",
-      "title": "School Library Book Code Search",
-      "topic": "For Loops",
-      "status": "Published",
-      "isStarter": true,
-      "description": "At Bauhinia Secondary School, the library stores book shelf codes (e.g. ICT01, ENG12) in a 1D list in order of arrival.\n\nWrite a Python program using linear search to:\n1. Read n (1 <= n <= 50) and n book code strings into a list.\n2. Read a target book code.\n3. Search the list from start to end using a for loop to find:\n   - The 1-based position of the FIRST occurrence of target\n   - The total number of copies matching target",
-      "input_spec": "Line 1: An integer n (1 <= n <= 50).\nNext n lines: One book code string per line.\nLast line: The target book code string.\nNote: Use input().strip() without prompt strings.",
-      "output_spec": "If target is found at least once:\nFound at position: <1-based_index>\nCount: <occurrences>\n\nIf target is not found:\nNot found\nCount: 0",
-      "sample_input": "6\nICT01\nMATH05\nICT01\nENG08\nICT01\nBIO03\nICT01",
-      "sample_output": "Found at position: 1\nCount: 3",
-      "starter_code": "# HKDSE ICT Core D - School Library Book Code Search\nn = int(input())\n\nbooks = []\nfor i in range(n):\n    books.append(input().strip())\n\ntarget = input().strip()\n\n# TODO: Perform a linear search using a for loop\n# Track first_pos (e.g. -1 if not found) and count (0 initially)\n\n\n# TODO: Print the result according to the output specification\n",
-      "solution_code": "# HKDSE ICT Core D - School Library Book Code Search (Model Solution)\nn = int(input())\n\nbooks = []\nfor i in range(n):\n    books.append(input().strip())\n\ntarget = input().strip()\n\nfirst_pos = -1\ncount = 0\n\nfor i in range(n):\n    if books[i] == target:\n        if first_pos == -1:\n            first_pos = i + 1\n        count += 1\n\nif first_pos != -1:\n    print(\"Found at position:\", first_pos)\nelse:\n    print(\"Not found\")\nprint(\"Count:\", count)\n",
-      "test_cases": [
-        {
-          "input": "6\nICT01\nMATH05\nICT01\nENG08\nICT01\nBIO03\nICT01",
-          "expected_output": "Found at position: 1\nCount: 3",
-          "is_hidden": false
-        },
-        {
-          "input": "4\nPHY01\nCHEM02\nICT09\nGEO04\nICT09",
-          "expected_output": "Found at position: 3\nCount: 1",
-          "is_hidden": false
-        },
-        {
-          "input": "3\nA1\nB2\nC3\nD4",
-          "expected_output": "Not found\nCount: 0",
-          "is_hidden": false
-        },
-        {
-          "input": "5\nX1\nX2\nX3\nX4\nX5\nX5",
-          "expected_output": "Found at position: 5\nCount: 1",
-          "is_hidden": true
-        },
-        {
-          "input": "1\nLIB99\nLIB99",
-          "expected_output": "Found at position: 1\nCount: 1",
-          "is_hidden": true
-        }
-      ],
-      "source": "teacher"
-    },
-    {
-      "id": "starter-3-while-sentinel",
-      "title": "Tuck Shop Smart Card Top-Up Validator",
-      "topic": "While Loops",
-      "status": "Published",
-      "isStarter": true,
-      "description": "At a Hong Kong secondary school tuck shop, students can top up their smart card balance. Each valid top-up amount must be an integer between $10 and $500 inclusive.\n\nA cashier enters top-up amounts one by one and enters -1 (the sentinel value) to end the session.\n\nWrite a Python program using a sentinel-controlled while loop:\n- Stop immediately when -1 is entered (do not count -1 as valid or invalid).\n- If 10 <= amount <= 500, add it to total and increment valid_count.\n- Otherwise, print \"Invalid amount\" and increment invalid_count.\n- After -1 is read, print the summary.",
-      "input_spec": "Multiple lines, each containing one integer.\nThe sequence always ends with -1 on its own line.\nNote: Use input() without prompt strings.",
-      "output_spec": "Print \"Invalid amount\" on a new line each time an invalid amount is entered.\nAfter -1 is read, print 3 summary lines:\nValid transactions: <valid_count>\nInvalid attempts: <invalid_count>\nTotal amount: <total>",
-      "sample_input": "50\n5\n100\n600\n20\n-1",
-      "sample_output": "Invalid amount\nInvalid amount\nValid transactions: 3\nInvalid attempts: 2\nTotal amount: 170",
-      "starter_code": "# HKDSE ICT Core D - Tuck Shop Smart Card Top-Up Validator\nvalid_count = 0\ninvalid_count = 0\ntotal = 0\n\namount = int(input())\n\n# TODO: Complete the sentinel-controlled while loop\nwhile amount != -1:\n    # Check if 10 <= amount <= 500\n    \n    # Read the next amount before the next iteration\n    amount = int(input())\n\nprint(\"Valid transactions:\", valid_count)\nprint(\"Invalid attempts:\", invalid_count)\nprint(\"Total amount:\", total)\n",
-      "solution_code": "# HKDSE ICT Core D - Tuck Shop Smart Card Top-Up Validator (Model Solution)\nvalid_count = 0\ninvalid_count = 0\ntotal = 0\n\namount = int(input())\n\nwhile amount != -1:\n    if 10 <= amount <= 500:\n        valid_count += 1\n        total += amount\n    else:\n        print(\"Invalid amount\")\n        invalid_count += 1\n    amount = int(input())\n\nprint(\"Valid transactions:\", valid_count)\nprint(\"Invalid attempts:\", invalid_count)\nprint(\"Total amount:\", total)\n",
-      "test_cases": [
-        {
-          "input": "50\n5\n100\n600\n20\n-1",
-          "expected_output": "Invalid amount\nInvalid amount\nValid transactions: 3\nInvalid attempts: 2\nTotal amount: 170",
-          "is_hidden": false
-        },
-        {
-          "input": "-1",
-          "expected_output": "Valid transactions: 0\nInvalid attempts: 0\nTotal amount: 0",
-          "is_hidden": false
-        },
-        {
-          "input": "10\n500\n9\n501\n0\n-5\n-1",
-          "expected_output": "Invalid amount\nInvalid amount\nInvalid amount\nInvalid amount\nValid transactions: 2\nInvalid attempts: 4\nTotal amount: 510",
-          "is_hidden": false
-        },
-        {
-          "input": "100\n200\n300\n-1",
-          "expected_output": "Valid transactions: 3\nInvalid attempts: 0\nTotal amount: 600",
-          "is_hidden": true
-        },
-        {
-          "input": "-10\n0\n999\n-1",
-          "expected_output": "Invalid amount\nInvalid amount\nInvalid amount\nValid transactions: 0\nInvalid attempts: 3\nTotal amount: 0",
           "is_hidden": true
         }
       ],
