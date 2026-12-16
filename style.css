@@ -244,6 +244,8 @@ html.light .bg-sky-600.text-white,
 html.light .bg-emerald-600.text-white,
 html.light .bg-amber-600.text-white,
 html.light .bg-rose-600.text-white,
+html.light .bg-violet-600.text-white,
+html.light .bg-indigo-600.text-white,
 html.light .bg-gradient-to-r.text-white,
 html.light .bg-gradient-to-br.text-white {
   color: #ffffff !important;
@@ -251,7 +253,9 @@ html.light .bg-gradient-to-br.text-white {
 html.light .bg-sky-600.text-white:hover,
 html.light .bg-emerald-600.text-white:hover,
 html.light .bg-amber-600.text-white:hover,
-html.light .bg-rose-600.text-white:hover {
+html.light .bg-rose-600.text-white:hover,
+html.light .bg-violet-600.text-white:hover,
+html.light .bg-indigo-600.text-white:hover {
   color: #ffffff !important;
 }
 
@@ -290,12 +294,17 @@ html.light .text-violet-400 {
 }
 
 /* Tinted status & alert boxes in light mode */
-html.light .bg-indigo-950\/30 {
+html.light .bg-indigo-950\/30,
+html.light .bg-indigo-500\/10 {
   background-color: #eef2ff !important;
 }
 html.light .bg-sky-950\/40,
-html.light .bg-sky-950\/30 {
+html.light .bg-sky-950\/30,
+html.light .bg-sky-500\/10 {
   background-color: #e0f2fe !important;
+}
+html.light .bg-violet-500\/10 {
+  background-color: #f5f3ff !important;
 }
 html.light .bg-emerald-950\/95,
 html.light .bg-emerald-950\/30 {

@@ -13,6 +13,11 @@
   const PYODIDE_INDEX_URL = 'https://cdn.jsdelivr.net/pyodide/v0.29.3/full/';
   const MONACO_BASE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.58.0/min';
   const ALLOWED_TOPICS = ['1D Lists', 'For Loops', 'While Loops', 'Combined'];
+  const SCHOOL_EMAIL_REGEX = /^[^@\s]+@ghs\.edu\.hk$/i;
+  // Optional: Paste your Google OAuth 2.0 Web Client ID here to enforce real Google Sign-In (@ghs.edu.hk)
+  const DEFAULT_GOOGLE_CLIENT_ID = '';
+  // SHA-256 of default teacher passcode ("ghs-ict-teacher")
+  const DEFAULT_TEACHER_PASSCODE_HASH = '403b5dfce97a87f0b75398c297f032f65c88fd616096fd25b9e4acbc28f09124';
 
   // --------------------------------------------------------------------------
   // 2. BUILT-IN STARTER QUESTIONS (Strictly HKDSE ICT Compulsory Part D)
@@ -679,15 +684,22 @@
   const DEFAULT_STATE = () => ({
     version: 1,
     role: 'student', // 'student' | 'teacher'
+    session: null, // { role, email, name, studentClass, classNo, verifiedByGoogle }
+    studentSection: 'teacher', // 'teacher' (Part 1: Teacher's Questions) | 'ai' (Part 2: AI Self-Practice)
     activeQuestionId: 'starter-1-list-stats',
+    activeAiQuestionId: null,
     activeTeacherQuestionId: 'starter-1-list-stats',
     teacherTab: 'questions', // 'questions' | 'gradebook'
     studentTopicFilter: 'All',
-    questions: getStarterQuestions(),
+    questions: getStarterQuestions().map((q) => ({ ...q, source: 'teacher' })),
     drafts: {}, // { [questionId]: pythonCode }
-    gradebook: [], // [{ id, studentName, classNo, questionId, questionTitle, score, passed, total, timestamp, code, results }]
-    lastStudent: { name: '', classNo: '' },
+    gradebook: [], // [{ id, studentName, studentClass, classNo, studentEmail, questionId, questionTitle, score, passed, total, timestamp, code, results }]
+    lastStudent: { name: '', studentClass: '', classNo: '' },
     aiConfig: { endpoint: '', apiKey: '', model: '' },
+    authConfig: {
+      googleClientId: DEFAULT_GOOGLE_CLIENT_ID,
+      teacherPasscodeHash: DEFAULT_TEACHER_PASSCODE_HASH
+    },
     editorFontSize: 14,
     theme: 'dark' // 'dark' | 'light'
   });
@@ -715,6 +727,7 @@
         Array.isArray(parsed.questions) && parsed.questions.length > 0
           ? parsed.questions.map((q) => ({
               ...q,
+              source: q.source || 'teacher',
               solution_code:
                 q.solution_code ||
                 starterMap.get(q.id) ||
@@ -729,8 +742,16 @@
         questions: loadedQuestions,
         gradebook: Array.isArray(parsed.gradebook) ? parsed.gradebook : [],
         drafts: parsed.drafts && typeof parsed.drafts === 'object' ? parsed.drafts : {},
-        lastStudent: parsed.lastStudent || { name: '', classNo: '' },
-        aiConfig: parsed.aiConfig || { endpoint: '', apiKey: '', model: '' }
+        lastStudent: {
+          name: parsed.lastStudent?.name || '',
+          studentClass: parsed.lastStudent?.studentClass || '',
+          classNo: parsed.lastStudent?.classNo || ''
+        },
+        aiConfig: parsed.aiConfig || { endpoint: '', apiKey: '', model: '' },
+        authConfig: {
+          googleClientId: parsed.authConfig?.googleClientId || DEFAULT_GOOGLE_CLIENT_ID,
+          teacherPasscodeHash: parsed.authConfig?.teacherPasscodeHash || DEFAULT_TEACHER_PASSCODE_HASH
+        }
       };
     } catch (err) {
       console.error('Failed to parse saved state from localStorage:', err);
@@ -751,15 +772,41 @@
   // 5. DOM REFERENCES
   // --------------------------------------------------------------------------
   const el = {
+    // Auth Gate & Shell
+    authGateScreen: document.getElementById('auth-gate-screen'),
+    appShell: document.getElementById('app-shell'),
+    btnAuthThemeToggle: document.getElementById('btn-auth-theme-toggle'),
+    tabLoginStudent: document.getElementById('tab-login-student'),
+    tabLoginTeacher: document.getElementById('tab-login-teacher'),
+    formLoginStudent: document.getElementById('form-login-student'),
+    formLoginTeacher: document.getElementById('form-login-teacher'),
+    googleSigninWrapper: document.getElementById('google-signin-wrapper'),
+    googleSigninBtnHost: document.getElementById('google-signin-btn-host'),
+    googleVerifiedBadge: document.getElementById('google-verified-badge'),
+    loginStudentEmail: document.getElementById('login-student-email'),
+    loginStudentName: document.getElementById('login-student-name'),
+    loginStudentClass: document.getElementById('login-student-class'),
+    loginStudentClassNo: document.getElementById('login-student-classno'),
+    loginStudentError: document.getElementById('login-student-error'),
+    loginTeacherEmail: document.getElementById('login-teacher-email'),
+    loginTeacherPasscode: document.getElementById('login-teacher-passcode'),
+    loginTeacherError: document.getElementById('login-teacher-error'),
+
     pyodidePill: document.getElementById('pyodide-status-pill'),
     pyodideDot: document.getElementById('pyodide-status-dot'),
     pyodideText: document.getElementById('pyodide-status-text'),
     btnRetryPyodide: document.getElementById('btn-retry-pyodide'),
 
+    roleSwitcher: document.getElementById('role-switcher'),
     btnRoleStudent: document.getElementById('btn-role-student'),
     btnRoleTeacher: document.getElementById('btn-role-teacher'),
     studentView: document.getElementById('student-mode-view'),
     teacherView: document.getElementById('teacher-mode-view'),
+
+    btnStudentProfile: document.getElementById('btn-student-profile'),
+    studentProfileLabel: document.getElementById('student-profile-label'),
+    btnSignOut: document.getElementById('btn-sign-out'),
+    teacherDataControls: document.getElementById('teacher-data-controls'),
 
     btnThemeToggle: document.getElementById('btn-theme-toggle'),
     iconThemeSun: document.getElementById('icon-theme-sun'),
@@ -770,13 +817,23 @@
     inputImportFile: document.getElementById('input-import-file'),
     btnResetAll: document.getElementById('btn-reset-all'),
 
+    aiGeneratorControls: document.getElementById('ai-generator-controls'),
     aiTopicSelect: document.getElementById('ai-topic-select'),
     btnAiGenerate: document.getElementById('btn-ai-generate'),
     btnAiGenerateLabel: document.getElementById('btn-ai-generate-label'),
     aiModeBadge: document.getElementById('ai-mode-badge'),
     btnAiSettings: document.getElementById('btn-ai-settings'),
 
-    // Student Mode
+    // Student Mode (2 Parts)
+    btnPartTeacher: document.getElementById('btn-part-teacher'),
+    btnPartAi: document.getElementById('btn-part-ai'),
+    partTeacherCount: document.getElementById('part-teacher-count'),
+    partAiCount: document.getElementById('part-ai-count'),
+    teacherPackBar: document.getElementById('teacher-pack-bar'),
+    btnRefreshTeacherPack: document.getElementById('btn-refresh-teacher-pack'),
+    inputStudentPackFile: document.getElementById('input-student-pack-file'),
+    aiPracticeBar: document.getElementById('ai-practice-bar'),
+    btnQuickAiGenerate: document.getElementById('btn-quick-ai-generate'),
     studentQuestionSelect: document.getElementById('student-question-select'),
     studentTopicPills: document.getElementById('student-topic-pills'),
     problemStatementBody: document.getElementById('problem-statement-body'),
@@ -808,6 +865,8 @@
     teacherQCount: document.getElementById('teacher-q-count'),
     teacherGbCount: document.getElementById('teacher-gb-count'),
     btnTeacherNewQ: document.getElementById('btn-teacher-new-q'),
+    btnPublishPack: document.getElementById('btn-publish-pack'),
+    btnTeacherAuth: document.getElementById('btn-teacher-auth'),
     teacherQuestionsPanel: document.getElementById('teacher-questions-panel'),
     teacherGradebookPanel: document.getElementById('teacher-gradebook-panel'),
     teacherSearchQ: document.getElementById('teacher-search-q'),
@@ -825,8 +884,25 @@
     formStudentSubmit: document.getElementById('form-student-submit'),
     inputStudentName: document.getElementById('input-student-name'),
     inputStudentClass: document.getElementById('input-student-class'),
+    inputStudentClassNo: document.getElementById('input-student-classno'),
     btnCloseSubmitModal: document.getElementById('btn-close-submit-modal'),
     btnCancelSubmitModal: document.getElementById('btn-cancel-submit-modal'),
+
+    modalStudentProfile: document.getElementById('modal-student-profile'),
+    formStudentProfile: document.getElementById('form-student-profile'),
+    profileStudentEmail: document.getElementById('profile-student-email'),
+    profileStudentName: document.getElementById('profile-student-name'),
+    profileStudentClass: document.getElementById('profile-student-class'),
+    profileStudentClassNo: document.getElementById('profile-student-classno'),
+    btnCloseProfileModal: document.getElementById('btn-close-profile-modal'),
+    btnCancelProfileModal: document.getElementById('btn-cancel-profile-modal'),
+
+    modalTeacherAuth: document.getElementById('modal-teacher-auth'),
+    formTeacherAuth: document.getElementById('form-teacher-auth'),
+    authNewPasscode: document.getElementById('auth-new-passcode'),
+    authGoogleClientId: document.getElementById('auth-google-client-id'),
+    btnCloseTeacherAuth: document.getElementById('btn-close-teacher-auth'),
+    btnCancelTeacherAuth: document.getElementById('btn-cancel-teacher-auth'),
 
     modalConfirm: document.getElementById('modal-confirm'),
     confirmTitle: document.getElementById('confirm-title'),
@@ -1122,11 +1198,13 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   // 8. MONACO EDITOR INTEGRATION
   // --------------------------------------------------------------------------
   function getActiveQuestion() {
-    const published = getPublishedQuestions();
-    let q = published.find((item) => item.id === state.activeQuestionId);
-    if (!q && published.length > 0) {
-      q = published[0];
-      state.activeQuestionId = q.id;
+    const pool = getStudentSectionQuestions();
+    const targetId = state.studentSection === 'ai' ? state.activeAiQuestionId : state.activeQuestionId;
+    let q = pool.find((item) => item.id === targetId);
+    if (!q && pool.length > 0) {
+      q = pool[0];
+      if (state.studentSection === 'ai') state.activeAiQuestionId = q.id;
+      else state.activeQuestionId = q.id;
     }
     return q || null;
   }
@@ -1246,7 +1324,51 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   // 9. STUDENT MODE: RENDERING, RUNNING & GRADING
   // --------------------------------------------------------------------------
   function getPublishedQuestions() {
-    return state.questions.filter((q) => q.status === 'Published');
+    return state.questions.filter((q) => q.status === 'Published' && q.source !== 'ai_student');
+  }
+
+  function getAiPracticeQuestions() {
+    return state.questions.filter((q) => q.source === 'ai_student');
+  }
+
+  function getStudentSectionQuestions() {
+    return state.studentSection === 'ai' ? getAiPracticeQuestions() : getPublishedQuestions();
+  }
+
+  function updateAiToolbarVisibility() {
+    if (!el.aiGeneratorControls) return;
+    const showAi =
+      (state.role === 'teacher') ||
+      (state.role === 'student' && state.studentSection === 'ai');
+    if (showAi) {
+      el.aiGeneratorControls.classList.remove('hidden');
+    } else {
+      el.aiGeneratorControls.classList.add('hidden');
+    }
+  }
+
+  function switchStudentSection(section) {
+    state.studentSection = section === 'ai' ? 'ai' : 'teacher';
+    saveState();
+
+    const isAi = state.studentSection === 'ai';
+    if (isAi) {
+      el.btnPartTeacher.className =
+        'px-2.5 py-1.5 rounded-md text-xs font-semibold text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5';
+      el.btnPartAi.className =
+        'px-2.5 py-1.5 rounded-md text-xs font-semibold bg-violet-600 text-white transition flex items-center justify-center gap-1.5';
+      el.teacherPackBar.classList.add('hidden');
+      el.aiPracticeBar.classList.remove('hidden');
+    } else {
+      el.btnPartTeacher.className =
+        'px-2.5 py-1.5 rounded-md text-xs font-semibold bg-sky-600 text-white transition flex items-center justify-center gap-1.5';
+      el.btnPartAi.className =
+        'px-2.5 py-1.5 rounded-md text-xs font-semibold text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5';
+      el.teacherPackBar.classList.remove('hidden');
+      el.aiPracticeBar.classList.add('hidden');
+    }
+    updateAiToolbarVisibility();
+    renderStudentProblem();
   }
 
   function getBestScoreForQuestion(questionId) {
@@ -1256,11 +1378,16 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   }
 
   function renderStudentQuestionSelect() {
-    const published = getPublishedQuestions();
+    const teacherQs = getPublishedQuestions();
+    const aiQs = getAiPracticeQuestions();
+    if (el.partTeacherCount) el.partTeacherCount.textContent = teacherQs.length;
+    if (el.partAiCount) el.partAiCount.textContent = aiQs.length;
+
+    const pool = getStudentSectionQuestions();
     const filtered =
       state.studentTopicFilter === 'All'
-        ? published
-        : published.filter((q) => q.topic === state.studentTopicFilter);
+        ? pool
+        : pool.filter((q) => q.topic === state.studentTopicFilter);
 
     // Update topic pill active styles
     el.studentTopicPills.querySelectorAll('.topic-pill').forEach((btn) => {
@@ -1275,27 +1402,36 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     if (filtered.length === 0) {
       const opt = document.createElement('option');
       opt.value = '';
-      opt.textContent =
-        published.length === 0
-          ? 'No published questions (publish one in Teacher Mode)'
-          : `No published questions under "${state.studentTopicFilter}"`;
+      if (state.studentSection === 'ai') {
+        opt.textContent =
+          aiQs.length === 0
+            ? 'No AI practice questions yet — click Generate New Question'
+            : `No AI practice questions under "${state.studentTopicFilter}"`;
+      } else {
+        opt.textContent =
+          teacherQs.length === 0
+            ? 'No published teacher questions yet'
+            : `No teacher questions under "${state.studentTopicFilter}"`;
+      }
       el.studentQuestionSelect.appendChild(opt);
       return;
     }
 
-    // Ensure activeQuestionId belongs to filtered list if possible
-    if (!filtered.some((q) => q.id === state.activeQuestionId)) {
-      state.activeQuestionId = filtered[0].id;
+    const activeId = state.studentSection === 'ai' ? state.activeAiQuestionId : state.activeQuestionId;
+    if (!filtered.some((q) => q.id === activeId)) {
+      if (state.studentSection === 'ai') state.activeAiQuestionId = filtered[0].id;
+      else state.activeQuestionId = filtered[0].id;
       saveState();
     }
 
+    const currentSelectedId = state.studentSection === 'ai' ? state.activeAiQuestionId : state.activeQuestionId;
     filtered.forEach((q, idx) => {
       const best = getBestScoreForQuestion(q.id);
       const badge = best === 100 ? '✓ ' : best !== null ? `(${best}%) ` : '';
       const opt = document.createElement('option');
       opt.value = q.id;
       opt.textContent = `${badge}${idx + 1}. ${q.title} [${q.topic}]`;
-      if (q.id === state.activeQuestionId) opt.selected = true;
+      if (q.id === currentSelectedId) opt.selected = true;
       el.studentQuestionSelect.appendChild(opt);
     });
   }
@@ -1305,11 +1441,26 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     const q = getActiveQuestion();
 
     if (!q) {
-      el.problemStatementBody.innerHTML = `
-        <div class="bg-slate-900 border border-slate-800 rounded-xl p-6 text-center space-y-2">
-          <p class="text-sm font-semibold text-slate-200">No Published Questions Available</p>
-          <p class="text-xs text-slate-400">Switch to <strong>Teacher Mode</strong> to publish a question, or click <strong>Generate New Question</strong> above.</p>
-        </div>`;
+      if (state.studentSection === 'ai') {
+        el.problemStatementBody.innerHTML = `
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-6 text-center space-y-3">
+            <p class="text-sm font-semibold text-white">Part 2: AI Self-Practice</p>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Generate unlimited HKDSE ICT Core D Python practice problems tailored to your chosen topic.
+            </p>
+            <button type="button" data-action="empty-ai-gen"
+                    class="px-4 py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-violet-600 to-sky-600 hover:from-violet-500 hover:to-sky-500 text-white shadow transition">
+              Generate Your First AI Practice Question
+            </button>
+          </div>`;
+        el.problemStatementBody.querySelector('[data-action="empty-ai-gen"]')?.addEventListener('click', handleGenerateNewQuestion);
+      } else {
+        el.problemStatementBody.innerHTML = `
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-6 text-center space-y-2">
+            <p class="text-sm font-semibold text-slate-200">No Published Teacher Questions</p>
+            <p class="text-xs text-slate-400">Click <strong>Refresh</strong> above to check for new questions from your teacher, or switch to <strong>AI Self-Practice</strong>.</p>
+          </div>`;
+      }
       return;
     }
 
@@ -1389,7 +1540,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
               .map(
                 (att) => `
               <div class="flex items-center justify-between text-xs bg-slate-950/80 border border-slate-800/80 rounded-lg px-3 py-1.5">
-                <span class="text-slate-300 truncate">${escapeHtml(att.studentName)} (${escapeHtml(att.classNo)})</span>
+                <span class="text-slate-300 truncate">${escapeHtml(att.studentName)} (${escapeHtml(att.studentClass ? `${att.studentClass} #${att.classNo}` : att.classNo)})</span>
                 <div class="flex items-center gap-2 shrink-0">
                   <span class="font-semibold ${att.score === 100 ? 'text-emerald-400' : 'text-amber-400'}">${att.score}% (${att.passed}/${att.total})</span>
                   <span class="text-slate-500 hidden sm:inline">${escapeHtml(formatTimestamp(att.timestamp))}</span>
@@ -1498,17 +1649,24 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       return;
     }
 
-    el.inputStudentName.value = state.lastStudent.name || '';
-    el.inputStudentClass.value = state.lastStudent.classNo || '';
+    el.inputStudentName.value = state.session?.name || state.lastStudent.name || '';
+    el.inputStudentClass.value = state.session?.studentClass || state.lastStudent.studentClass || '';
+    el.inputStudentClassNo.value = state.session?.classNo || state.lastStudent.classNo || '';
     el.modalStudentSubmit.classList.remove('hidden');
     el.inputStudentName.focus();
   }
 
-  async function submitAndGrade(studentName, classNo) {
+  async function submitAndGrade(studentName, studentClass, classNo) {
     const q = getActiveQuestion();
     if (!q || isExecutingPython) return;
 
-    state.lastStudent = { name: studentName, classNo };
+    state.lastStudent = { name: studentName, studentClass, classNo };
+    if (state.session && state.session.role === 'student') {
+      state.session.name = studentName;
+      state.session.studentClass = studentClass;
+      state.session.classNo = classNo;
+      applySessionUI();
+    }
     saveState();
 
     const code = getEditorCode();
@@ -1559,9 +1717,12 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       const attempt = {
         id: generateId('sub'),
         studentName,
+        studentClass,
         classNo,
+        studentEmail: state.session?.email || '',
         questionId: q.id,
         questionTitle: q.title,
+        questionSource: q.source || 'teacher',
         score,
         passed: passedCount,
         total,
@@ -1690,7 +1851,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
             Score: ${attempt.score}% (${attempt.passed} / ${attempt.total} Test Cases Passed)
           </div>
           <div class="text-xs opacity-80">
-            Saved for ${escapeHtml(attempt.studentName)} (${escapeHtml(attempt.classNo)}) · ${escapeHtml(formatTimestamp(attempt.timestamp))}
+            Saved for ${escapeHtml(attempt.studentName)} (${escapeHtml(attempt.studentClass ? `${attempt.studentClass} #${attempt.classNo}` : attempt.classNo)}) · ${escapeHtml(formatTimestamp(attempt.timestamp))}
           </div>
         </div>
         <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-black/25">
@@ -1922,25 +2083,31 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     const topicFilter = el.aiTopicSelect.value || 'All';
     el.btnAiGenerate.disabled = true;
     el.btnAiGenerateLabel.textContent = 'Generating...';
+    if (el.btnQuickAiGenerate) el.btnQuickAiGenerate.disabled = true;
 
     try {
       const rawJson = await fetchQuestionFromAIEndpoint(topicFilter);
       const newQuestion = validateQuestionPayload(rawJson);
 
-      state.questions.push(newQuestion);
-      state.activeQuestionId = newQuestion.id;
-      state.activeTeacherQuestionId = newQuestion.id;
-      if (state.studentTopicFilter !== 'All' && state.studentTopicFilter !== newQuestion.topic) {
-        state.studentTopicFilter = 'All';
-      }
-      saveState();
-
-      if (state.role === 'student') {
-        renderStudentProblem();
-      } else {
+      if (state.role === 'teacher') {
+        newQuestion.source = 'teacher';
+        state.questions.push(newQuestion);
+        state.activeTeacherQuestionId = newQuestion.id;
+        state.activeQuestionId = newQuestion.id;
         teacherEditingDraft = JSON.parse(JSON.stringify(newQuestion));
         teacherFormDirty = false;
+        saveState();
         renderTeacherWorkspace();
+      } else {
+        newQuestion.source = 'ai_student';
+        state.questions.push(newQuestion);
+        state.studentSection = 'ai';
+        state.activeAiQuestionId = newQuestion.id;
+        if (state.studentTopicFilter !== 'All' && state.studentTopicFilter !== newQuestion.topic) {
+          state.studentTopicFilter = 'All';
+        }
+        saveState();
+        switchStudentSection('ai');
       }
       updateTeacherBadges();
 
@@ -1951,14 +2118,19 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     } finally {
       el.btnAiGenerate.disabled = false;
       el.btnAiGenerateLabel.textContent = 'Generate New Question';
+      if (el.btnQuickAiGenerate) el.btnQuickAiGenerate.disabled = false;
     }
   }
 
   // --------------------------------------------------------------------------
   // 11. TEACHER MODE: QUESTION MANAGER, TEST CASE BUILDER & GRADEBOOK
   // --------------------------------------------------------------------------
+  function getTeacherQuestions() {
+    return state.questions.filter((q) => q.source !== 'ai_student');
+  }
+
   function updateTeacherBadges() {
-    el.teacherQCount.textContent = state.questions.length;
+    el.teacherQCount.textContent = getTeacherQuestions().length;
     el.teacherGbCount.textContent = state.gradebook.length;
   }
 
@@ -1991,9 +2163,10 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   }
 
   function ensureTeacherDraft() {
-    let q = state.questions.find((item) => item.id === state.activeTeacherQuestionId);
-    if (!q && state.questions.length > 0) {
-      q = state.questions[0];
+    const teacherQs = getTeacherQuestions();
+    let q = teacherQs.find((item) => item.id === state.activeTeacherQuestionId);
+    if (!q && teacherQs.length > 0) {
+      q = teacherQs[0];
       state.activeTeacherQuestionId = q.id;
     }
     if (!q) {
@@ -2009,7 +2182,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
 
   function renderTeacherQuestionList() {
     const query = (el.teacherSearchQ.value || '').trim().toLowerCase();
-    const list = state.questions.filter(
+    const list = getTeacherQuestions().filter(
       (q) =>
         !query ||
         q.title.toLowerCase().includes(query) ||
@@ -2158,6 +2331,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   function createBlankQuestion() {
     const newQ = {
       id: generateId('q'),
+      source: 'teacher',
       title: 'Untitled Core D Question',
       topic: '1D Lists',
       status: 'Draft',
@@ -2524,7 +2698,9 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       const matchesStudent =
         !studentFilter ||
         item.studentName.toLowerCase().includes(studentFilter) ||
-        item.classNo.toLowerCase().includes(studentFilter);
+        (item.studentClass || '').toLowerCase().includes(studentFilter) ||
+        item.classNo.toLowerCase().includes(studentFilter) ||
+        (item.studentEmail || '').toLowerCase().includes(studentFilter);
       const matchesQuestion = questionFilter === 'ALL' || item.questionId === questionFilter;
       return matchesStudent && matchesQuestion;
     });
@@ -2537,7 +2713,9 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         : 0;
     const fullMarksCount = all.filter((a) => a.score === 100).length;
     const uniqueStudents = new Set(
-      all.map((a) => `${a.studentName.trim().toLowerCase()}|${a.classNo.trim().toLowerCase()}`)
+      all.map((a) =>
+        (a.studentEmail || `${a.studentName}|${a.studentClass || ''}|${a.classNo}`).trim().toLowerCase()
+      )
     ).size;
 
     el.gradebookKpis.innerHTML = `
@@ -2562,7 +2740,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     if (filtered.length === 0) {
       el.gradebookTableBody.innerHTML = `
         <tr>
-          <td colspan="6" class="py-10 text-center text-slate-500 text-xs sm:text-sm">
+          <td colspan="8" class="py-10 text-center text-slate-500 text-xs sm:text-sm">
             ${all.length === 0 ? 'No student submissions recorded yet. Have a student click "Submit & Grade" in Student Mode.' : 'No submissions match your current filters.'}
           </td>
         </tr>`;
@@ -2581,7 +2759,9 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         return `
           <tr class="hover:bg-slate-800/40 transition">
             <td class="py-3 px-4 font-medium text-white">${escapeHtml(entry.studentName)}</td>
+            <td class="py-3 px-4 text-slate-300 font-mono text-xs">${escapeHtml(entry.studentClass || '-')}</td>
             <td class="py-3 px-4 text-slate-300 font-mono text-xs">${escapeHtml(entry.classNo)}</td>
+            <td class="py-3 px-4 text-slate-400 text-xs">${escapeHtml(entry.studentEmail || '-')}</td>
             <td class="py-3 px-4 text-slate-200 max-w-xs truncate">${escapeHtml(entry.questionTitle)}</td>
             <td class="py-3 px-4">
               <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${scoreBadge}">
@@ -2608,8 +2788,10 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     const entry = state.gradebook.find((g) => g.id === submissionId);
     if (!entry) return;
 
-    el.inspectTitle.textContent = `${entry.studentName} (${entry.classNo}) — ${entry.questionTitle}`;
-    el.inspectMeta.textContent = `Score: ${entry.score}% (${entry.passed}/${entry.total} passed) · ${formatTimestamp(entry.timestamp)}`;
+    const classStr = entry.studentClass ? `${entry.studentClass} #${entry.classNo}` : entry.classNo;
+    const emailStr = entry.studentEmail ? ` · ${entry.studentEmail}` : '';
+    el.inspectTitle.textContent = `${entry.studentName} (${classStr}) — ${entry.questionTitle}`;
+    el.inspectMeta.textContent = `Score: ${entry.score}% (${entry.passed}/${entry.total} passed)${emailStr} · ${formatTimestamp(entry.timestamp)}`;
     el.inspectCodePre.textContent = entry.code || '# No code recorded';
 
     el.inspectCasesList.innerHTML = (entry.results || [])
@@ -2640,11 +2822,13 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       return;
     }
     const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const header = ['Student Name', 'Class No', 'Question', 'Score (%)', 'Passed', 'Total', 'Timestamp'];
+    const header = ['Student Name', 'Class', 'Class No', 'School Email', 'Question', 'Score (%)', 'Passed', 'Total', 'Timestamp'];
     const rows = state.gradebook.map((g) =>
       [
         csvCell(g.studentName),
+        csvCell(g.studentClass || ''),
         csvCell(g.classNo),
+        csvCell(g.studentEmail || ''),
         csvCell(g.questionTitle),
         csvCell(g.score),
         csvCell(g.passed),
@@ -2768,8 +2952,228 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   }
 
   // --------------------------------------------------------------------------
-  // 12. THEME TOGGLE, ROLE SWITCHING, EXPORT / IMPORT / RESET ALL DATA
+  // 12. AUTHENTICATION (@ghs.edu.hk & TEACHER PASSCODE), THEME, ROLE & PACK SYNC
   // --------------------------------------------------------------------------
+  let verifiedGoogleStudent = null;
+
+  async function sha256Hex(text) {
+    if (window.crypto && window.crypto.subtle) {
+      const data = new TextEncoder().encode(text);
+      const hashBuf = await window.crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(hashBuf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+    // Lightweight fallback only if crypto.subtle is unavailable on non-HTTPS origin
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return ('00000000' + (h >>> 0).toString(16)).slice(-8);
+  }
+
+  function isValidSchoolEmail(email) {
+    return SCHOOL_EMAIL_REGEX.test(String(email || '').trim());
+  }
+
+  function decodeJwtPayload(token) {
+    const parts = String(token || '').split('.');
+    if (parts.length < 2) throw new Error('Invalid Google ID token.');
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const jsonStr = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    );
+    return JSON.parse(jsonStr);
+  }
+
+  function initGoogleSignInButton() {
+    const clientId = (state.authConfig?.googleClientId || DEFAULT_GOOGLE_CLIENT_ID || '').trim();
+    if (!clientId || !el.googleSigninWrapper) {
+      el.googleSigninWrapper?.classList.add('hidden');
+      return;
+    }
+    el.googleSigninWrapper.classList.remove('hidden');
+
+    const tryInit = () => {
+      if (typeof google === 'undefined' || !google.accounts?.id) return false;
+      google.accounts.id.initialize({
+        client_id: clientId,
+        hd: 'ghs.edu.hk',
+        callback: (response) => {
+          try {
+            const payload = decodeJwtPayload(response.credential);
+            const email = String(payload.email || '').trim().toLowerCase();
+            if (!payload.email_verified || !isValidSchoolEmail(email)) {
+              el.loginStudentError.textContent = 'Only verified @ghs.edu.hk school Google accounts are allowed.';
+              el.loginStudentError.classList.remove('hidden');
+              return;
+            }
+            verifiedGoogleStudent = { email, name: payload.name || '' };
+            el.loginStudentEmail.value = email;
+            el.loginStudentEmail.readOnly = true;
+            if (!el.loginStudentName.value.trim() && payload.name) {
+              el.loginStudentName.value = payload.name;
+            }
+            el.googleVerifiedBadge.textContent = `Verified Google Account: ${email}`;
+            el.googleVerifiedBadge.classList.remove('hidden');
+            el.loginStudentError.classList.add('hidden');
+          } catch (err) {
+            el.loginStudentError.textContent = 'Google Sign-In verification failed.';
+            el.loginStudentError.classList.remove('hidden');
+          }
+        }
+      });
+      el.googleSigninBtnHost.innerHTML = '';
+      google.accounts.id.renderButton(el.googleSigninBtnHost, {
+        theme: state.theme === 'light' ? 'outline' : 'filled_black',
+        size: 'large',
+        text: 'signin_with',
+        width: 320
+      });
+      return true;
+    };
+
+    if (!tryInit()) {
+      let attempts = 0;
+      const timer = setInterval(() => {
+        attempts++;
+        if (tryInit() || attempts > 20) clearInterval(timer);
+      }, 300);
+    }
+  }
+
+  function switchLoginTab(tab) {
+    el.loginStudentError.classList.add('hidden');
+    el.loginTeacherError.classList.add('hidden');
+    if (tab === 'teacher') {
+      el.tabLoginTeacher.className = 'py-2 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white transition';
+      el.tabLoginStudent.className = 'py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white transition';
+      el.formLoginTeacher.classList.remove('hidden');
+      el.formLoginStudent.classList.add('hidden');
+    } else {
+      el.tabLoginStudent.className = 'py-2 rounded-lg text-xs sm:text-sm font-semibold bg-sky-600 text-white transition';
+      el.tabLoginTeacher.className = 'py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white transition';
+      el.formLoginStudent.classList.remove('hidden');
+      el.formLoginTeacher.classList.add('hidden');
+    }
+  }
+
+  function applySessionUI() {
+    if (!state.session) {
+      el.authGateScreen.classList.remove('hidden');
+      el.appShell.classList.add('hidden');
+      // Pre-fill last student convenience fields
+      el.loginStudentName.value = state.lastStudent?.name || '';
+      el.loginStudentClass.value = state.lastStudent?.studentClass || '';
+      el.loginStudentClassNo.value = state.lastStudent?.classNo || '';
+      initGoogleSignInButton();
+      return;
+    }
+
+    el.authGateScreen.classList.add('hidden');
+    el.appShell.classList.remove('hidden');
+
+    if (state.session.role === 'teacher') {
+      el.roleSwitcher.classList.remove('hidden');
+      el.teacherDataControls.classList.remove('hidden');
+      el.btnStudentProfile.classList.add('hidden');
+      switchRole(state.role || 'teacher');
+    } else {
+      // Strictly lock students to Student Mode only
+      el.roleSwitcher.classList.add('hidden');
+      el.teacherDataControls.classList.add('hidden');
+      el.btnStudentProfile.classList.remove('hidden');
+      el.studentProfileLabel.textContent = `${state.session.name} · ${state.session.studentClass}-${state.session.classNo}`;
+      el.btnStudentProfile.title = `${state.session.email} — Click to edit Name, Class & Class No.`;
+      switchRole('student');
+    }
+    switchStudentSection(state.studentSection || 'teacher');
+  }
+
+  function signOutSession() {
+    state.session = null;
+    verifiedGoogleStudent = null;
+    el.loginStudentEmail.readOnly = false;
+    el.googleVerifiedBadge.classList.add('hidden');
+    saveState();
+    applySessionUI();
+    showToast('Signed out.', 'info');
+  }
+
+  function mergeTeacherPackQuestions(packQuestions) {
+    if (!Array.isArray(packQuestions) || packQuestions.length === 0) return 0;
+    let updatedCount = 0;
+    const incomingIds = new Set();
+
+    packQuestions.forEach((raw) => {
+      if (!raw || !raw.id || !raw.title) return;
+      incomingIds.add(raw.id);
+      const normalized = {
+        ...raw,
+        source: 'teacher',
+        status: raw.status || 'Published'
+      };
+      const idx = state.questions.findIndex((q) => q.id === raw.id);
+      if (idx === -1) {
+        state.questions.push(normalized);
+        updatedCount++;
+      } else if (state.session?.role !== 'teacher') {
+        // For students, keep teacher-posted questions in sync with latest pack
+        state.questions[idx] = normalized;
+        updatedCount++;
+      }
+    });
+
+    if (updatedCount > 0) {
+      saveState();
+      if (state.role === 'student') renderStudentProblem();
+      updateTeacherBadges();
+    }
+    return updatedCount;
+  }
+
+  async function loadTeacherPackFromServer(quiet = true) {
+    if (!window.location.protocol.startsWith('http')) return;
+    try {
+      const resp = await fetch(`./teacher-questions.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!resp.ok) return;
+      const parsed = await resp.json();
+      const list = Array.isArray(parsed) ? parsed : parsed?.questions;
+      const count = mergeTeacherPackQuestions(list);
+      if (!quiet) {
+        showToast(
+          count > 0
+            ? `Synced ${count} teacher question(s).`
+            : 'Teacher questions are already up to date.',
+          'success'
+        );
+      }
+    } catch {
+      if (!quiet) {
+        showToast('Could not fetch teacher-questions.json (offline or not found).', 'warning');
+      }
+    }
+  }
+
+  function exportTeacherPack() {
+    const publishedTeacher = getTeacherQuestions().filter((q) => q.status === 'Published');
+    if (publishedTeacher.length === 0) {
+      showToast('No Published questions to export.', 'warning');
+      return;
+    }
+    const payload = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      questions: publishedTeacher
+    };
+    downloadFile(JSON.stringify(payload, null, 2), 'teacher-questions.json', 'application/json');
+    showToast(`Exported ${publishedTeacher.length} published question(s) as teacher-questions.json`, 'success');
+  }
+
   function applyTheme(theme) {
     const mode = theme === 'light' ? 'light' : 'dark';
     state.theme = mode;
@@ -2812,6 +3216,10 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   }
 
   function switchRole(role) {
+    if (role === 'teacher' && state.session?.role !== 'teacher') {
+      role = 'student';
+      showToast('Students can only access Student Mode.', 'warning');
+    }
     state.role = role;
     saveState();
 
@@ -2822,6 +3230,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         'px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-slate-400 hover:text-white';
       el.studentView.classList.remove('hidden');
       el.teacherView.classList.add('hidden');
+      updateAiToolbarVisibility();
       renderStudentProblem();
       requestAnimationFrame(() => {
         if (monacoEditor) monacoEditor.layout();
@@ -2833,6 +3242,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         'px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-slate-400 hover:text-white';
       el.studentView.classList.add('hidden');
       el.teacherView.classList.remove('hidden');
+      updateAiToolbarVisibility();
       renderTeacherWorkspace();
     }
   }
@@ -2850,15 +3260,17 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   }
 
   function exportAllData() {
-    // Strip any API key before exporting platform state
+    // Strip API key and passcode hash before exporting platform state
     const exportPayload = {
       ...state,
+      session: null,
       aiConfig: { endpoint: state.aiConfig?.endpoint || '', apiKey: '', model: state.aiConfig?.model || '' },
+      authConfig: { googleClientId: state.authConfig?.googleClientId || '', teacherPasscodeHash: '' },
       exportedAt: new Date().toISOString()
     };
     const json = JSON.stringify(exportPayload, null, 2);
     downloadFile(json, `hkdse-ict-core-d-backup-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
-    showToast('Exported complete platform state as JSON.', 'success');
+    showToast('Exported platform state as JSON.', 'success');
   }
 
   function handleImportFile(event) {
@@ -2882,17 +3294,21 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
         if (!ok) return;
 
         const base = DEFAULT_STATE();
+        const keepSession = state.session;
+        const keepAuth = state.authConfig;
         state = {
           ...base,
           ...parsed,
-          questions: parsed.questions,
+          questions: parsed.questions.map((q) => ({ ...q, source: q.source || 'teacher' })),
           gradebook: Array.isArray(parsed.gradebook) ? parsed.gradebook : [],
           drafts: parsed.drafts && typeof parsed.drafts === 'object' ? parsed.drafts : {},
-          aiConfig: state.aiConfig // Keep current browser's AI credentials intact
+          aiConfig: state.aiConfig, // Keep current browser's AI credentials intact
+          authConfig: keepAuth,
+          session: keepSession
         };
         teacherEditingDraft = null;
         saveState();
-        switchRole(state.role || 'student');
+        applySessionUI();
         showToast('Platform data imported successfully!', 'success');
       } catch (err) {
         showToast(`Import failed: ${err.message}`, 'error');
@@ -2910,7 +3326,9 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     if (!ok) return;
 
     localStorage.removeItem(STORAGE_KEY);
+    const keepSession = state.session;
     state = DEFAULT_STATE();
+    state.session = keepSession;
     teacherEditingDraft = null;
     teacherFormDirty = false;
     saveState();
@@ -2919,7 +3337,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       '<p class="text-slate-500 text-xs italic">Submit your solution using "Submit & Grade" to see test case results.</p>';
     el.consoleStdoutBox.innerHTML =
       '<p class="text-slate-500 italic">Click "Run with Sample / Custom Input" to execute your Python program.</p>';
-    switchRole('student');
+    applySessionUI();
     showToast('Platform reset to initial 3 starter questions.', 'info');
   }
 
@@ -2984,10 +3402,141 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   function bindEvents() {
     el.btnRetryPyodide.addEventListener('click', initPyodideRuntime);
 
+    // Auth Gate listeners
+    el.btnAuthThemeToggle?.addEventListener('click', toggleTheme);
+    el.tabLoginStudent?.addEventListener('click', () => switchLoginTab('student'));
+    el.tabLoginTeacher?.addEventListener('click', () => switchLoginTab('teacher'));
+
+    el.formLoginStudent?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      el.loginStudentError.classList.add('hidden');
+      const email = el.loginStudentEmail.value.trim().toLowerCase();
+      const name = el.loginStudentName.value.trim();
+      const studentClass = el.loginStudentClass.value.trim();
+      const classNo = el.loginStudentClassNo.value.trim();
+
+      if (!isValidSchoolEmail(email)) {
+        el.loginStudentError.textContent = 'Access denied: Please use your school Gmail account ending with @ghs.edu.hk.';
+        el.loginStudentError.classList.remove('hidden');
+        return;
+      }
+      if (!name || !studentClass || !classNo) {
+        el.loginStudentError.textContent = 'Please fill in your Name, Class, and Class No.';
+        el.loginStudentError.classList.remove('hidden');
+        return;
+      }
+
+      const clientId = (state.authConfig?.googleClientId || DEFAULT_GOOGLE_CLIENT_ID || '').trim();
+      if (clientId && (!verifiedGoogleStudent || verifiedGoogleStudent.email !== email)) {
+        el.loginStudentError.textContent = 'Please click "Sign in with Google" using your @ghs.edu.hk account first.';
+        el.loginStudentError.classList.remove('hidden');
+        return;
+      }
+
+      state.session = {
+        role: 'student',
+        email,
+        name,
+        studentClass,
+        classNo,
+        verifiedByGoogle: Boolean(verifiedGoogleStudent)
+      };
+      state.role = 'student';
+      state.lastStudent = { name, studentClass, classNo };
+      saveState();
+      applySessionUI();
+      showToast(`Welcome, ${name} (${studentClass} #${classNo})!`, 'success');
+    });
+
+    el.formLoginTeacher?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      el.loginTeacherError.classList.add('hidden');
+      const email = el.loginTeacherEmail.value.trim().toLowerCase();
+      const passcode = el.loginTeacherPasscode.value;
+      if (!email || !passcode) return;
+
+      const enteredHash = await sha256Hex(passcode);
+      const expectedHash = state.authConfig?.teacherPasscodeHash || DEFAULT_TEACHER_PASSCODE_HASH;
+      if (enteredHash !== expectedHash) {
+        el.loginTeacherError.textContent = 'Incorrect teacher passcode.';
+        el.loginTeacherError.classList.remove('hidden');
+        return;
+      }
+
+      state.session = {
+        role: 'teacher',
+        email,
+        name: 'Teacher',
+        studentClass: '',
+        classNo: '',
+        verifiedByGoogle: false
+      };
+      state.role = 'teacher';
+      el.loginTeacherPasscode.value = '';
+      saveState();
+      applySessionUI();
+      showToast(`Signed in as Teacher (${email})`, 'success');
+    });
+
+    el.btnSignOut?.addEventListener('click', signOutSession);
+
+    // Edit Student Profile modal
+    el.btnStudentProfile?.addEventListener('click', () => {
+      if (!state.session) return;
+      el.profileStudentEmail.value = state.session.email || '';
+      el.profileStudentName.value = state.session.name || '';
+      el.profileStudentClass.value = state.session.studentClass || '';
+      el.profileStudentClassNo.value = state.session.classNo || '';
+      el.modalStudentProfile.classList.remove('hidden');
+    });
+    el.btnCloseProfileModal?.addEventListener('click', () => el.modalStudentProfile.classList.add('hidden'));
+    el.btnCancelProfileModal?.addEventListener('click', () => el.modalStudentProfile.classList.add('hidden'));
+    el.formStudentProfile?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = el.profileStudentName.value.trim();
+      const studentClass = el.profileStudentClass.value.trim();
+      const classNo = el.profileStudentClassNo.value.trim();
+      if (!name || !studentClass || !classNo || !state.session) return;
+      state.session.name = name;
+      state.session.studentClass = studentClass;
+      state.session.classNo = classNo;
+      state.lastStudent = { name, studentClass, classNo };
+      saveState();
+      applySessionUI();
+      el.modalStudentProfile.classList.add('hidden');
+      showToast('Student profile updated.', 'success');
+    });
+
     // Role & Theme switching
     el.btnRoleStudent.addEventListener('click', () => switchRole('student'));
     el.btnRoleTeacher.addEventListener('click', () => switchRole('teacher'));
     el.btnThemeToggle.addEventListener('click', toggleTheme);
+
+    // Student Mode 2-Part Switcher & Teacher Pack Sync
+    el.btnPartTeacher?.addEventListener('click', () => switchStudentSection('teacher'));
+    el.btnPartAi?.addEventListener('click', () => switchStudentSection('ai'));
+    el.btnQuickAiGenerate?.addEventListener('click', handleGenerateNewQuestion);
+    el.btnRefreshTeacherPack?.addEventListener('click', () => loadTeacherPackFromServer(false));
+    el.inputStudentPackFile?.addEventListener('change', (ev) => {
+      const file = ev.target.files?.[0];
+      ev.target.value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const parsed = JSON.parse(evt.target.result);
+          const list = Array.isArray(parsed) ? parsed : parsed?.questions;
+          const count = mergeTeacherPackQuestions(list);
+          showToast(
+            count > 0 ? `Loaded ${count} teacher question(s)!` : 'No valid questions found in file.',
+            count > 0 ? 'success' : 'warning'
+          );
+        } catch (err) {
+          showToast(`Invalid pack file: ${err.message}`, 'error');
+        }
+      };
+      reader.readAsText(file);
+    });
 
     // Data controls
     el.btnExportData.addEventListener('click', exportAllData);
@@ -3038,7 +3587,8 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     // Student Mode controls
     el.studentQuestionSelect.addEventListener('change', () => {
       if (!el.studentQuestionSelect.value) return;
-      state.activeQuestionId = el.studentQuestionSelect.value;
+      if (state.studentSection === 'ai') state.activeAiQuestionId = el.studentQuestionSelect.value;
+      else state.activeQuestionId = el.studentQuestionSelect.value;
       saveState();
       const q = getActiveQuestion();
       if (q) el.consoleStdin.value = q.sample_input;
@@ -3120,16 +3670,37 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     el.formStudentSubmit.addEventListener('submit', (e) => {
       e.preventDefault();
       const name = el.inputStudentName.value.trim();
-      const classNo = el.inputStudentClass.value.trim();
-      if (!name || !classNo) return;
+      const studentClass = el.inputStudentClass.value.trim();
+      const classNo = el.inputStudentClassNo.value.trim();
+      if (!name || !studentClass || !classNo) return;
       el.modalStudentSubmit.classList.add('hidden');
-      submitAndGrade(name, classNo);
+      submitAndGrade(name, studentClass, classNo);
     });
 
     // Teacher Mode controls
     el.tabTeacherQuestions.addEventListener('click', () => switchTeacherTab('questions'));
     el.tabTeacherGradebook.addEventListener('click', () => switchTeacherTab('gradebook'));
     el.btnTeacherNewQ.addEventListener('click', createBlankQuestion);
+    el.btnPublishPack?.addEventListener('click', exportTeacherPack);
+    el.btnTeacherAuth?.addEventListener('click', () => {
+      el.authNewPasscode.value = '';
+      el.authGoogleClientId.value = state.authConfig?.googleClientId || '';
+      el.modalTeacherAuth.classList.remove('hidden');
+    });
+    el.btnCloseTeacherAuth?.addEventListener('click', () => el.modalTeacherAuth.classList.add('hidden'));
+    el.btnCancelTeacherAuth?.addEventListener('click', () => el.modalTeacherAuth.classList.add('hidden'));
+    el.formTeacherAuth?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const newPass = el.authNewPasscode.value;
+      const clientId = el.authGoogleClientId.value.trim();
+      if (newPass) {
+        state.authConfig.teacherPasscodeHash = await sha256Hex(newPass);
+      }
+      state.authConfig.googleClientId = clientId;
+      saveState();
+      el.modalTeacherAuth.classList.add('hidden');
+      showToast('Access settings saved.', 'success');
+    });
     el.teacherSearchQ.addEventListener('input', renderTeacherQuestionList);
 
     el.gbFilterStudent.addEventListener('input', renderGradebookView);
@@ -3173,8 +3744,9 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     bindEvents();
     initSplitResizers();
     initMonacoEditor();
-    switchRole(state.role || 'student');
+    applySessionUI();
     initPyodideRuntime();
+    loadTeacherPackFromServer(true);
     registerOfflineServiceWorker();
   }
 
