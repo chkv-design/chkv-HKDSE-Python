@@ -258,6 +258,14 @@ html.light .bg-violet-600.text-white:hover,
 html.light .bg-indigo-600.text-white:hover {
   color: #ffffff !important;
 }
+html.light .bg-sky-800\/80 {
+  background-color: rgba(255, 255, 255, 0.25) !important;
+  color: #ffffff !important;
+}
+html.light .bg-slate-700 {
+  background-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
 
 /* Semantic accent colors on light surfaces */
 html.light .text-sky-400,

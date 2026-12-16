@@ -3130,13 +3130,14 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       el.btnStudentProfile.classList.add('hidden');
       switchRole(state.role || 'teacher');
     } else {
-      // Strictly lock students to Student Mode only
+      // Strictly lock students to Student Mode only and sync published teacher pack
       el.roleSwitcher.classList.add('hidden');
       el.teacherDataControls.classList.add('hidden');
       el.btnStudentProfile.classList.remove('hidden');
       el.studentProfileLabel.textContent = `${state.session.name} · ${formatStudentClassLabel(state.session)}`;
       el.btnStudentProfile.title = `${state.session.email} — Click to edit Name, Big/Small Class & Class No.`;
       switchRole('student');
+      loadTeacherPackFromServer(true);
     }
     switchStudentSection(state.studentSection || 'teacher');
   }
@@ -3152,39 +3153,59 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
   }
 
   function mergeTeacherPackQuestions(packQuestions) {
-    if (!Array.isArray(packQuestions) || packQuestions.length === 0) return 0;
-    let updatedCount = 0;
-    const incomingIds = new Set();
+    if (!Array.isArray(packQuestions)) return 0;
 
-    packQuestions.forEach((raw) => {
-      if (!raw || !raw.id || !raw.title) return;
-      incomingIds.add(raw.id);
-      const normalized = {
+    const normalizedTeacherList = packQuestions
+      .filter((raw) => raw && raw.id && raw.title)
+      .map((raw) => ({
         ...raw,
         source: 'teacher',
         status: raw.status || 'Published'
-      };
-      const idx = state.questions.findIndex((q) => q.id === raw.id);
-      if (idx === -1) {
-        state.questions.push(normalized);
-        updatedCount++;
-      } else if (state.session?.role !== 'teacher') {
-        // For students, keep teacher-posted questions in sync with latest pack
-        state.questions[idx] = normalized;
-        updatedCount++;
-      }
-    });
+      }));
 
-    if (updatedCount > 0) {
+    if (state.session?.role === 'teacher') {
+      // For teachers manually importing a pack, merge/upsert without wiping unpublished drafts
+      let changed = 0;
+      normalizedTeacherList.forEach((norm) => {
+        const idx = state.questions.findIndex((q) => q.id === norm.id);
+        if (idx === -1) {
+          state.questions.push(norm);
+          changed++;
+        } else {
+          state.questions[idx] = norm;
+          changed++;
+        }
+      });
+      if (changed > 0) {
+        saveState();
+        renderTeacherWorkspace();
+        updateTeacherBadges();
+      }
+      return changed;
+    }
+
+    // For students, keep teacher-posted questions strictly in sync with the pack (preserving AI Self-Practice)
+    const aiStudentQs = state.questions.filter((q) => q.source === 'ai_student');
+    const prevTeacherJson = JSON.stringify(state.questions.filter((q) => q.source !== 'ai_student'));
+    const nextTeacherJson = JSON.stringify(normalizedTeacherList);
+
+    if (prevTeacherJson !== nextTeacherJson) {
+      state.questions = [...normalizedTeacherList, ...aiStudentQs];
+      if (!normalizedTeacherList.some((q) => q.id === state.activeQuestionId)) {
+        state.activeQuestionId = normalizedTeacherList[0]?.id || null;
+      }
       saveState();
       if (state.role === 'student') renderStudentProblem();
       updateTeacherBadges();
+      return normalizedTeacherList.length;
     }
-    return updatedCount;
+    return 0;
   }
 
   async function loadTeacherPackFromServer(quiet = true) {
     if (!window.location.protocol.startsWith('http')) return;
+    // Never overwrite a teacher's local Question Manager edits automatically on startup
+    if (quiet && state.session?.role === 'teacher') return;
     try {
       const resp = await fetch(`./teacher-questions.json?t=${Date.now()}`, { cache: 'no-store' });
       if (!resp.ok) return;
@@ -3208,17 +3229,16 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
 
   function exportTeacherPack() {
     const publishedTeacher = getTeacherQuestions().filter((q) => q.status === 'Published');
-    if (publishedTeacher.length === 0) {
-      showToast('No Published questions to export.', 'warning');
-      return;
-    }
     const payload = {
       version: 1,
       exportedAt: new Date().toISOString(),
       questions: publishedTeacher
     };
     downloadFile(JSON.stringify(payload, null, 2), 'teacher-questions.json', 'application/json');
-    showToast(`Exported ${publishedTeacher.length} published question(s) as teacher-questions.json`, 'success');
+    showToast(
+      `Downloaded teacher-questions.json (${publishedTeacher.length} published). Replace it in your GitHub repo so all students sync!`,
+      'success'
+    );
   }
 
   function applyTheme(theme) {
