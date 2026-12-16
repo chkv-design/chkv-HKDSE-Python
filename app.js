@@ -24,6 +24,7 @@
   ];
   // Optional: Paste your Google OAuth 2.0 Web Client ID here to enforce real Google Sign-In (@ghs.edu.hk)
   const DEFAULT_GOOGLE_CLIENT_ID = '';
+  const DEFAULT_GITHUB_REPO = 'chkv-design/chkv-HKDSE-Python';
   const LEGACY_TEACHER_PASSCODE_HASH = '403b5dfce97a87f0b75398c297f032f65c88fd616096fd25b9e4acbc28f09124';
   // SHA-256 of teacher passcode
   const DEFAULT_TEACHER_PASSCODE_HASH = 'ec6cabfaa340a93b512beef012a9cf5b46e7da6c56c5c23cb45f0e2da834860c';
@@ -707,7 +708,9 @@
     aiConfig: { endpoint: '', apiKey: '', model: '' },
     authConfig: {
       googleClientId: DEFAULT_GOOGLE_CLIENT_ID,
-      teacherPasscodeHash: DEFAULT_TEACHER_PASSCODE_HASH
+      teacherPasscodeHash: DEFAULT_TEACHER_PASSCODE_HASH,
+      githubRepo: DEFAULT_GITHUB_REPO,
+      githubToken: ''
     },
     editorFontSize: 14,
     theme: 'dark' // 'dark' | 'light'
@@ -765,7 +768,9 @@
             !parsed.authConfig?.teacherPasscodeHash ||
             parsed.authConfig.teacherPasscodeHash === LEGACY_TEACHER_PASSCODE_HASH
               ? DEFAULT_TEACHER_PASSCODE_HASH
-              : parsed.authConfig.teacherPasscodeHash
+              : parsed.authConfig.teacherPasscodeHash,
+          githubRepo: parsed.authConfig?.githubRepo || DEFAULT_GITHUB_REPO,
+          githubToken: parsed.authConfig?.githubToken || ''
         }
       };
     } catch (err) {
@@ -882,6 +887,7 @@
     teacherQCount: document.getElementById('teacher-q-count'),
     teacherGbCount: document.getElementById('teacher-gb-count'),
     btnTeacherNewQ: document.getElementById('btn-teacher-new-q'),
+    btnPublishLive: document.getElementById('btn-publish-live'),
     btnPublishPack: document.getElementById('btn-publish-pack'),
     btnTeacherAuth: document.getElementById('btn-teacher-auth'),
     teacherQuestionsPanel: document.getElementById('teacher-questions-panel'),
@@ -922,6 +928,8 @@
     formTeacherAuth: document.getElementById('form-teacher-auth'),
     authNewPasscode: document.getElementById('auth-new-passcode'),
     authGoogleClientId: document.getElementById('auth-google-client-id'),
+    authGithubRepo: document.getElementById('auth-github-repo'),
+    authGithubToken: document.getElementById('auth-github-token'),
     btnCloseTeacherAuth: document.getElementById('btn-close-teacher-auth'),
     btnCancelTeacherAuth: document.getElementById('btn-cancel-teacher-auth'),
 
@@ -2318,6 +2326,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     saveState();
     renderTeacherQuestionManager();
     showToast(`Marked "${q.title}" as ${q.status}.`, 'info');
+    publishTeacherPackToGitHub(true);
   }
 
   function duplicateQuestion(qid) {
@@ -2365,6 +2374,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     updateTeacherBadges();
     renderTeacherQuestionManager();
     showToast('Question deleted.', 'info');
+    publishTeacherPackToGitHub(true);
   }
 
   function createBlankQuestion() {
@@ -2710,6 +2720,7 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       saveState();
       renderTeacherQuestionManager();
       showToast('Question and test cases saved!', 'success');
+      publishTeacherPackToGitHub(true);
     }
   }
 
@@ -3206,23 +3217,119 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     if (!window.location.protocol.startsWith('http')) return;
     // Never overwrite a teacher's local Question Manager edits automatically on startup
     if (quiet && state.session?.role === 'teacher') return;
-    try {
-      const resp = await fetch(`./teacher-questions.json?t=${Date.now()}`, { cache: 'no-store' });
-      if (!resp.ok) return;
-      const parsed = await resp.json();
-      const list = Array.isArray(parsed) ? parsed : parsed?.questions;
-      const count = mergeTeacherPackQuestions(list);
-      if (!quiet) {
-        showToast(
-          count > 0
-            ? `Synced ${count} teacher question(s).`
-            : 'Teacher questions are already up to date.',
-          'success'
-        );
+
+    const isLocalHost =
+      window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const repo = (state.authConfig?.githubRepo || DEFAULT_GITHUB_REPO).trim();
+    const urls = isLocalHost
+      ? [`./teacher-questions.json?t=${Date.now()}`]
+      : [
+          `https://raw.githubusercontent.com/${repo}/main/teacher-questions.json?t=${Date.now()}`,
+          `./teacher-questions.json?t=${Date.now()}`
+        ];
+
+    for (const url of urls) {
+      try {
+        const resp = await fetch(url, { cache: 'no-store' });
+        if (!resp.ok) continue;
+        const parsed = await resp.json();
+        const list = Array.isArray(parsed) ? parsed : parsed?.questions;
+        const count = mergeTeacherPackQuestions(list);
+        if (!quiet) {
+          showToast(
+            count > 0
+              ? `Synced ${count} teacher question(s).`
+              : 'Teacher questions are already up to date.',
+            'success'
+          );
+        }
+        return;
+      } catch {
+        // try next source
       }
-    } catch {
-      if (!quiet) {
-        showToast('Could not fetch teacher-questions.json (offline or not found).', 'warning');
+    }
+    if (!quiet) {
+      showToast('Could not fetch teacher-questions.json (offline or not found).', 'warning');
+    }
+  }
+
+  async function publishTeacherPackToGitHub(silentIfNoToken = false) {
+    const repo = (state.authConfig?.githubRepo || DEFAULT_GITHUB_REPO).trim();
+    const token = (state.authConfig?.githubToken || '').trim();
+
+    if (!token) {
+      if (!silentIfNoToken) {
+        el.authNewPasscode.value = '';
+        el.authGoogleClientId.value = state.authConfig?.googleClientId || '';
+        el.authGithubRepo.value = repo;
+        el.authGithubToken.value = '';
+        el.modalTeacherAuth.classList.remove('hidden');
+        showToast('Enter a GitHub Fine-Grained Token once to enable 1-click Live Publish to all students.', 'info');
+      }
+      return;
+    }
+
+    const publishedTeacher = getTeacherQuestions().filter((q) => q.status === 'Published');
+    const payload = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      questions: publishedTeacher
+    };
+    const jsonStr = JSON.stringify(payload, null, 2);
+    const contentBase64 = btoa(unescape(encodeURIComponent(jsonStr)));
+    const apiUrl = `https://api.github.com/repos/${repo}/contents/teacher-questions.json`;
+
+    if (el.btnPublishLive) {
+      el.btnPublishLive.disabled = true;
+    }
+
+    try {
+      let sha = undefined;
+      const getResp = await fetch(`${apiUrl}?ref=main&t=${Date.now()}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json'
+        }
+      });
+      if (getResp.ok) {
+        const meta = await getResp.json();
+        sha = meta.sha;
+      }
+
+      const putResp = await fetch(apiUrl, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          message: `Publish ${publishedTeacher.length} teacher question(s) from Teacher Mode`,
+          content: contentBase64,
+          branch: 'main',
+          ...(sha ? { sha } : {})
+        })
+      });
+
+      if (!putResp.ok) {
+        let errText = `GitHub HTTP ${putResp.status}`;
+        try {
+          const errData = await putResp.json();
+          if (errData?.message) errText += `: ${errData.message}`;
+        } catch {}
+        throw new Error(errText);
+      }
+
+      showToast(
+        `Published live (${publishedTeacher.length} question(s))! Students will sync automatically on login or Refresh.`,
+        'success'
+      );
+    } catch (err) {
+      console.error('Live publish failed:', err);
+      showToast(`Live publish failed: ${err.message}`, 'error');
+    } finally {
+      if (el.btnPublishLive) {
+        el.btnPublishLive.disabled = false;
       }
     }
   }
@@ -3332,7 +3439,12 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       ...state,
       session: null,
       aiConfig: { endpoint: state.aiConfig?.endpoint || '', apiKey: '', model: state.aiConfig?.model || '' },
-      authConfig: { googleClientId: state.authConfig?.googleClientId || '', teacherPasscodeHash: '' },
+      authConfig: {
+        googleClientId: state.authConfig?.googleClientId || '',
+        teacherPasscodeHash: '',
+        githubRepo: state.authConfig?.githubRepo || DEFAULT_GITHUB_REPO,
+        githubToken: ''
+      },
       exportedAt: new Date().toISOString()
     };
     const json = JSON.stringify(exportPayload, null, 2);
@@ -3766,10 +3878,13 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
     el.tabTeacherQuestions.addEventListener('click', () => switchTeacherTab('questions'));
     el.tabTeacherGradebook.addEventListener('click', () => switchTeacherTab('gradebook'));
     el.btnTeacherNewQ.addEventListener('click', createBlankQuestion);
+    el.btnPublishLive?.addEventListener('click', () => publishTeacherPackToGitHub(false));
     el.btnPublishPack?.addEventListener('click', exportTeacherPack);
     el.btnTeacherAuth?.addEventListener('click', () => {
       el.authNewPasscode.value = '';
       el.authGoogleClientId.value = state.authConfig?.googleClientId || '';
+      el.authGithubRepo.value = state.authConfig?.githubRepo || DEFAULT_GITHUB_REPO;
+      el.authGithubToken.value = state.authConfig?.githubToken || '';
       el.modalTeacherAuth.classList.remove('hidden');
     });
     el.btnCloseTeacherAuth?.addEventListener('click', () => el.modalTeacherAuth.classList.add('hidden'));
@@ -3778,13 +3893,17 @@ def _hkdse_execute(code_str, stdin_str, timeout_sec=3.0):
       e.preventDefault();
       const newPass = el.authNewPasscode.value;
       const clientId = el.authGoogleClientId.value.trim();
+      const githubRepo = el.authGithubRepo.value.trim() || DEFAULT_GITHUB_REPO;
+      const githubToken = el.authGithubToken.value.trim();
       if (newPass) {
         state.authConfig.teacherPasscodeHash = await sha256Hex(newPass);
       }
       state.authConfig.googleClientId = clientId;
+      state.authConfig.githubRepo = githubRepo;
+      state.authConfig.githubToken = githubToken;
       saveState();
       el.modalTeacherAuth.classList.add('hidden');
-      showToast('Access settings saved.', 'success');
+      showToast('Access & Live Sync settings saved.', 'success');
     });
     el.teacherSearchQ.addEventListener('input', renderTeacherQuestionList);
 
