@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exportedAt": "2026-12-16T02:08:19.144Z",
+  "exportedAt": "2026-12-16T04:52:01.968Z",
   "questions": [
     {
       "id": "starter-1-list-stats",
@@ -70,6 +70,48 @@
           "is_hidden": true
         }
       ]
+    },
+    {
+      "id": "ai-mxpnlmp9-lfa92",
+      "title": "School Quiz Score Analyzer",
+      "topic": "Combined",
+      "status": "Published",
+      "isStarter": false,
+      "description": "In a Hong Kong secondary school, students take a quiz. Write a program that reads the number of scores, then each score, and prints the highest score, lowest score, total score, and average score.",
+      "input_spec": "The first line contains an integer n (1 ≤ n ≤ 100). The next n lines each contain one integer score (0 ≤ score ≤ 100).",
+      "output_spec": "Print four lines in order:\nThe highest score is H\nThe lowest score is L\nThe total score is T\nThe average score is A\nwhere H is the maximum score, L is the minimum score, T is the sum of all scores, and A is T/n.",
+      "sample_input": "5\n80\n90\n70\n85\n75",
+      "sample_output": "The highest score is 90\nThe lowest score is 70\nThe total score is 400\nThe average score is 80.0",
+      "starter_code": "n = int(input())\n# Write your code here",
+      "solution_code": "n = int(input())\nscores = []\ni = 0\nwhile i < n:\n    scores = scores + [int(input())]\n    i = i + 1\n\nmax_score = scores[0]\nmin_score = scores[0]\ntotal = 0\ni = 0\nwhile i < n:\n    if scores[i] > max_score:\n        max_score = scores[i]\n    if scores[i] < min_score:\n        min_score = scores[i]\n    total = total + scores[i]\n    i = i + 1\n\naverage = total / n\n\nprint('The highest score is', max_score)\nprint('The lowest score is', min_score)\nprint('The total score is', total)\nprint('The average score is', average)",
+      "test_cases": [
+        {
+          "input": "5\n80\n90\n70\n85\n75",
+          "expected_output": "The highest score is 90\nThe lowest score is 70\nThe total score is 400\nThe average score is 80.0",
+          "is_hidden": false
+        },
+        {
+          "input": "4\n100\n50\n100\n50",
+          "expected_output": "The highest score is 100\nThe lowest score is 50\nThe total score is 300\nThe average score is 75.0",
+          "is_hidden": false
+        },
+        {
+          "input": "3\n10\n20\n30",
+          "expected_output": "The highest score is 30\nThe lowest score is 10\nThe total score is 60\nThe average score is 20.0",
+          "is_hidden": false
+        },
+        {
+          "input": "1\n55",
+          "expected_output": "The highest score is 55\nThe lowest score is 55\nThe total score is 55\nThe average score is 55.0",
+          "is_hidden": true
+        },
+        {
+          "input": "2\n10\n15",
+          "expected_output": "The highest score is 15\nThe lowest score is 10\nThe total score is 25\nThe average score is 12.5",
+          "is_hidden": true
+        }
+      ],
+      "source": "ai_teacher"
     }
   ]
 }
