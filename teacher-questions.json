@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exportedAt": "2026-12-16T04:52:01.968Z",
+  "exportedAt": "2026-12-21T01:28:09.819Z",
   "questions": [
     {
       "id": "starter-1-list-stats",
@@ -108,6 +108,48 @@
         {
           "input": "2\n10\n15",
           "expected_output": "The highest score is 15\nThe lowest score is 10\nThe total score is 25\nThe average score is 12.5",
+          "is_hidden": true
+        }
+      ],
+      "source": "ai_teacher"
+    },
+    {
+      "id": "ai-mxwlipnd-gqtx5",
+      "title": "Tallest Height",
+      "topic": "Combined",
+      "status": "Published",
+      "isStarter": false,
+      "description": "A class has n students. Their heights are given. Find the maximum height and the position (1-based) of the first student with that height.",
+      "input_spec": "The first line contains an integer n (1 ≤ n ≤ 100). The next n lines each contain one integer, the height of a student.",
+      "output_spec": "Print the maximum height on the first line, then the 1-based position of the first student with that height on the second line.",
+      "sample_input": "5\n120\n135\n128\n142\n130",
+      "sample_output": "142\n4",
+      "starter_code": "n = int(input())\nheights = [0] * n\ni = 0\nwhile i < n:\n    heights[i] = int(input())\n    i = i + 1\n# Find the maximum height and its first position\n# ...",
+      "solution_code": "n = int(input())\nheights = [0] * n\ni = 0\nwhile i < n:\n    heights[i] = int(input())\n    i = i + 1\nmax_h = heights[0]\ni = 0\nwhile i < n:\n    if heights[i] > max_h:\n        max_h = heights[i]\n    i = i + 1\npos = 0\nfound = False\nwhile pos < n and not found:\n    if heights[pos] == max_h:\n        found = True\n    else:\n        pos = pos + 1\nprint(max_h)\nprint(pos + 1)",
+      "test_cases": [
+        {
+          "input": "5\n120\n135\n128\n142\n130",
+          "expected_output": "142\n4",
+          "is_hidden": false
+        },
+        {
+          "input": "4\n90\n90\n90\n90",
+          "expected_output": "90\n1",
+          "is_hidden": false
+        },
+        {
+          "input": "1\n75",
+          "expected_output": "75\n1",
+          "is_hidden": false
+        },
+        {
+          "input": "6\n10\n20\n30\n40\n50\n60",
+          "expected_output": "60\n6",
+          "is_hidden": false
+        },
+        {
+          "input": "3\n5\n5\n5",
+          "expected_output": "5\n1",
           "is_hidden": true
         }
       ],
