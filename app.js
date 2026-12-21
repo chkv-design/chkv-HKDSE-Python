@@ -753,6 +753,7 @@
   let teacherGbSyncTimer = null;
   let isSyncingGradebook = false;
   let lastGbSyncAt = 0;
+  let gbSortState = { key: 'timestamp', dir: 'desc' };
   let firebaseAuthCache = { email: '', idToken: '', expiresAt: 0 };
   let isPublishingLive = false;
   let pendingLivePublish = null; // { silentIfNoToken: boolean } | null
@@ -977,6 +978,7 @@
     inputImportSubmissions: document.getElementById('input-import-submissions'),
     btnExportCsv: document.getElementById('btn-export-csv'),
     btnClearGradebook: document.getElementById('btn-clear-gradebook'),
+    gradebookTableHead: document.getElementById('gradebook-table-head'),
     gradebookTableBody: document.getElementById('gradebook-table-body'),
 
     // Modals
@@ -3935,6 +3937,48 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
     return selectEl.value || 'ALL';
   }
 
+  function sortGradebookRows(rows) {
+    const { key, dir } = gbSortState;
+    const factor = dir === 'asc' ? 1 : -1;
+    const compareText = (a, b) =>
+      String(a || '').localeCompare(String(b || ''), undefined, {
+        numeric: true,
+        sensitivity: 'base'
+      });
+
+    return rows.slice().sort((a, b) => {
+      let cmp = 0;
+      if (key === 'timestamp') {
+        cmp = (Date.parse(a.timestamp) || 0) - (Date.parse(b.timestamp) || 0);
+      } else if (key === 'score') {
+        cmp = Number(a.score ?? 0) - Number(b.score ?? 0);
+        if (cmp === 0) cmp = Number(a.passed ?? 0) - Number(b.passed ?? 0);
+      } else if (key === 'bigClassNo') {
+        cmp = compareText(a.bigClassNo || a.classNo, b.bigClassNo || b.classNo);
+      } else if (key === 'bigClass') {
+        cmp = compareText(a.bigClass || a.studentClass, b.bigClass || b.studentClass);
+      } else {
+        cmp = compareText(a[key], b[key]);
+      }
+      if (cmp !== 0) return cmp * factor;
+      return (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0);
+    });
+  }
+
+  function updateGradebookSortHeaders() {
+    if (!el.gradebookTableHead) return;
+    el.gradebookTableHead.querySelectorAll('[data-gb-sort]').forEach((btn) => {
+      const colKey = btn.dataset.gbSort;
+      const isActive = colKey === gbSortState.key;
+      const icon = btn.querySelector('.gb-sort-icon');
+      btn.classList.toggle('text-sky-400', isActive);
+      if (icon) {
+        icon.textContent = isActive ? (gbSortState.dir === 'asc' ? '▲' : '▼') : '⇅';
+        icon.classList.toggle('opacity-50', !isActive);
+      }
+    });
+  }
+
   function getFilteredGradebook() {
     const all = state.gradebook;
     const bigFilter = (el.gbFilterBigClass?.value || 'ALL').trim();
@@ -3943,7 +3987,7 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
     const scoreFilter = el.gbFilterScore?.value || 'ALL';
     const studentFilter = (el.gbFilterStudent?.value || '').trim().toLowerCase();
 
-    return all.filter((item) => {
+    const filtered = all.filter((item) => {
       const itemBig = (item.bigClass || item.studentClass || '').trim();
       const itemSmall = (item.smallClass || '').trim();
       const matchesBig =
@@ -3969,11 +4013,13 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
 
       return matchesBig && matchesSmall && matchesQuestion && matchesScore && matchesStudent;
     });
+    return sortGradebookRows(filtered);
   }
 
   function renderGradebookView() {
     const all = state.gradebook;
     updateGradebookSyncBanner();
+    updateGradebookSortHeaders();
 
     // Populate Big Class & Small Class dropdowns dynamically from submissions
     const prevBig = el.gbFilterBigClass?.value || 'ALL';
@@ -5533,6 +5579,18 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
     el.gbFilterQuestion.addEventListener('change', renderGradebookView);
     el.gbFilterScore?.addEventListener('change', renderGradebookView);
     el.gbFilterStudent.addEventListener('input', renderGradebookView);
+    el.gradebookTableHead?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-gb-sort]');
+      if (!btn) return;
+      const sortKey = btn.dataset.gbSort;
+      if (gbSortState.key === sortKey) {
+        gbSortState.dir = gbSortState.dir === 'asc' ? 'desc' : 'asc';
+      } else {
+        gbSortState.key = sortKey;
+        gbSortState.dir = sortKey === 'timestamp' || sortKey === 'score' ? 'desc' : 'asc';
+      }
+      renderGradebookView();
+    });
     el.btnGbResetFilters?.addEventListener('click', () => {
       if (el.gbFilterBigClass) el.gbFilterBigClass.value = 'ALL';
       if (el.gbFilterSmallClass) el.gbFilterSmallClass.value = 'ALL';
