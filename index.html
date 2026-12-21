@@ -24,7 +24,7 @@
   </script>
 
   <!-- Custom IDE Styles -->
-  <link rel="stylesheet" href="style.css?v=13" />
+  <link rel="stylesheet" href="style.css?v=15" />
 
   <!-- Pyodide (Latest Stable v0.29.3) -->
   <script src="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.js"></script>
@@ -728,7 +728,28 @@
     </div>
 
     <!-- TEACHER TAB 2: GRADEBOOK VIEW -->
-    <div id="teacher-gradebook-panel" class="hidden flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+    <div id="teacher-gradebook-panel" class="hidden flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+      <!-- Cloud Gradebook Sync Status Bar -->
+      <div id="gradebook-sync-banner"
+           class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="gb-sync-dot" class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+          <span id="gb-sync-status-text" class="text-slate-300">
+            Local Browser Only — connect Firebase Firestore in Access Settings to save all student submissions in a cloud database.
+          </span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-open-gb-setup" type="button"
+                  class="px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-300 border border-indigo-500/30 transition">
+            Setup Cloud DB
+          </button>
+          <button id="btn-sync-gradebook" type="button"
+                  class="px-2.5 py-1 rounded-md text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition">
+            Sync Submissions
+          </button>
+        </div>
+      </div>
+
       <!-- Summary KPIs -->
       <div id="gradebook-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <!-- Populated dynamically -->
@@ -737,17 +758,46 @@
       <!-- Filters & Actions -->
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2 flex-1">
-          <input id="gb-filter-student"
-                 type="text"
-                 placeholder="Filter by student name or class..."
-                 class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 w-56" />
+          <select id="gb-filter-big-class"
+                  title="Filter by Big Class"
+                  class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <option value="ALL">All Big Classes</option>
+          </select>
+          <select id="gb-filter-small-class"
+                  title="Filter by Small Class"
+                  class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <option value="ALL">All Small Classes</option>
+          </select>
           <select id="gb-filter-question"
-                  class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500 max-w-xs">
+                  title="Filter by Question"
+                  class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500 max-w-xs">
             <option value="ALL">All Questions</option>
           </select>
+          <select id="gb-filter-score"
+                  title="Filter by Score"
+                  class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <option value="ALL">All Scores</option>
+            <option value="FULL">100% Passed</option>
+            <option value="PASS">Passed (&ge; 50%)</option>
+            <option value="FAIL">Needs Review (&lt; 50%)</option>
+          </select>
+          <input id="gb-filter-student"
+                 type="text"
+                 placeholder="Search student name, email or no..."
+                 class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 w-52" />
+          <button id="btn-gb-reset-filters" type="button"
+                  class="hidden px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+            Reset Filters
+          </button>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <label for="input-import-submissions"
+                 title="Merge student submissions from an exported student .json backup without overwriting questions"
+                 class="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 transition">
+            Import (.json)
+          </label>
+          <input id="input-import-submissions" type="file" accept=".json,application/json" class="hidden" />
           <button id="btn-export-csv"
                   type="button"
                   class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition">
@@ -896,8 +946,8 @@
   </div>
 
   <!-- Modal 1C: Teacher Access & Google Sign-In Settings -->
-  <div id="modal-teacher-auth" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-lg w-full p-5 shadow-2xl space-y-4">
+  <div id="modal-teacher-auth" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-lg w-full p-5 shadow-2xl space-y-4 my-auto max-h-[92vh] overflow-y-auto">
       <div class="flex items-center justify-between">
         <h3 class="text-base font-semibold text-white">Access &amp; Authentication Settings</h3>
         <button id="btn-close-teacher-auth" type="button" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
@@ -922,7 +972,7 @@
         </div>
 
         <div class="pt-2 border-t border-slate-800 space-y-2">
-          <h4 class="text-xs font-semibold text-violet-300">Live Sync to All Student Browsers (GitHub Pages)</h4>
+          <h4 class="text-xs font-semibold text-violet-300">Live Question Sync to Student Browsers (GitHub Pages)</h4>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label for="auth-github-repo" class="block text-xs font-medium text-slate-300 mb-1">GitHub Repository</label>
@@ -936,9 +986,103 @@
             </div>
           </div>
           <p class="text-[11px] text-slate-400 leading-relaxed">
-            In GitHub → Settings → Developer settings → Fine-grained tokens, create a token with <strong>Contents: Read and write</strong> on <code>chkv-HKDSE-Python</code> only. Once saved, clicking <strong>Publish Live to Students</strong> (or saving/editing questions) automatically syncs to all students!
+            In GitHub → Settings → Developer settings → Fine-grained tokens, create a token with <strong>Contents: Read and write</strong> on <code>chkv-HKDSE-Python</code> only. Once saved, clicking <strong>Publish Live to Students</strong> automatically syncs questions to all students!
           </p>
         </div>
+
+        <div class="pt-2 border-t border-slate-800 space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h4 class="text-xs font-semibold text-emerald-300">Cloud Database (Submissions &amp; Student AI Bank)</h4>
+            <select id="auth-db-provider"
+                    class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="firebase">Firebase Firestore (Recommended)</option>
+              <option value="apps_script">Google Sheets (Apps Script)</option>
+            </select>
+          </div>
+
+          <!-- Firebase Firestore Panel -->
+          <div id="auth-firebase-panel" class="space-y-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="auth-firebase-project-id" class="block text-xs font-medium text-slate-300 mb-1">Firebase Project ID</label>
+                <input id="auth-firebase-project-id" type="text" placeholder="e.g. ghs-ict-python"
+                       class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="auth-firebase-api-key" class="block text-xs font-medium text-slate-300 mb-1">Firebase Web API Key</label>
+                <input id="auth-firebase-api-key" type="text" placeholder="AIzaSy... (shared on Publish Live)"
+                       class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="auth-firebase-teacher-email" class="block text-xs font-medium text-slate-300 mb-1">Teacher Firebase Email (optional)</label>
+                <input id="auth-firebase-teacher-email" type="email" placeholder="chkv@ghs.edu.hk (for Auth rules)"
+                       class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="auth-firebase-teacher-password" class="block text-xs font-medium text-slate-300 mb-1">Teacher Firebase Password (optional)</label>
+                <input id="auth-firebase-teacher-password" type="password" placeholder="Stored locally only"
+                       class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] text-slate-400">Saves submissions + per-student AI questions to Firestore.</span>
+              <button id="btn-toggle-firebase-guide" type="button"
+                      class="text-[11px] text-sky-400 hover:text-sky-300 font-medium underline shrink-0">
+                Show Firebase Setup &amp; Rules
+              </button>
+            </div>
+            <div id="firebase-guide-box" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2 text-[11px] text-slate-300">
+              <ol class="list-decimal list-inside space-y-1 text-slate-300">
+                <li>Go to <strong>console.firebase.google.com</strong> → Create Project → <strong>Build → Firestore Database → Create database</strong>.</li>
+                <li>Open <strong>Project Settings (gear icon)</strong> → copy <strong>Project ID</strong> and <strong>Web API Key</strong> into the fields above.</li>
+                <li>In <strong>Firestore → Rules</strong>, paste the rules below (students can create submissions under <code>@ghs.edu.hk</code>; optional Firebase Email/Password auth restricts reading Gradebook to teachers only).</li>
+                <li>Click <strong>Save Access Settings</strong> and then <strong>Publish Live to Students</strong> once so students connect automatically.</li>
+              </ol>
+              <div class="flex items-center justify-end gap-2">
+                <button id="btn-copy-firebase-rules" type="button"
+                        class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold transition">
+                  Copy Firestore Rules
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Google Apps Script Panel -->
+          <div id="auth-apps-script-panel" class="hidden space-y-2">
+            <div class="flex items-center justify-end">
+              <button id="btn-toggle-apps-script" type="button"
+                      class="text-[11px] text-sky-400 hover:text-sky-300 font-medium underline">
+                Show Apps Script Guide &amp; Code
+              </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="sm:col-span-2">
+                <label for="auth-gradebook-sync-url" class="block text-xs font-medium text-slate-300 mb-1">Apps Script Web App URL (shared to students on Publish Live)</label>
+                <input id="auth-gradebook-sync-url" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+                       class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              </div>
+              <div>
+                <label for="auth-gradebook-key" class="block text-xs font-medium text-slate-300 mb-1">Teacher Read Key (optional)</label>
+                <input id="auth-gradebook-key" type="password" placeholder="Optional read key"
+                       class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              </div>
+            </div>
+            <div id="apps-script-guide-box" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2 text-[11px] text-slate-300">
+              <ol class="list-decimal list-inside space-y-1 text-slate-300">
+                <li>Create a Google Sheet in your Google Drive → <strong>Extensions → Apps Script</strong>.</li>
+                <li>Paste the script below, click <strong>Deploy → New deployment → Web app</strong>.</li>
+                <li>Set <strong>Execute as: Me</strong> and <strong>Who has access: Anyone</strong>, then paste the <code>/exec</code> URL above and click <strong>Publish Live to Students</strong> once.</li>
+              </ol>
+              <div class="flex justify-end">
+                <button id="btn-copy-apps-script" type="button"
+                        class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-semibold transition">
+                  Copy Google Apps Script Code
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="flex items-center justify-end gap-2 pt-2">
           <button id="btn-cancel-teacher-auth" type="button" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300">Cancel</button>
           <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">Save Access Settings</button>
@@ -1075,6 +1219,6 @@
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- Application Script -->
-  <script src="app.js?v=13"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>

@@ -25,6 +25,13 @@
   // Optional: Paste your Google OAuth 2.0 Web Client ID here to enforce real Google Sign-In (@ghs.edu.hk)
   const DEFAULT_GOOGLE_CLIENT_ID = '';
   const DEFAULT_GITHUB_REPO = 'chkv-design/chkv-HKDSE-Python';
+  // Firebase Web config (public client identifiers; strict security enforced by Firestore Security Rules)
+  const DEFAULT_FIREBASE_CONFIG = {
+    projectId: 'hkdse-ict-python',
+    apiKey: 'AIzaSyArlRGTYFrpURcp75I19IN92D3lqpvCJ-I'
+  };
+  // Optional: Paste your deployed Google Apps Script Web App (/exec) URL here as an alternative
+  const DEFAULT_GRADEBOOK_SYNC_URL = '';
   const LEGACY_TEACHER_PASSCODE_HASH = '403b5dfce97a87f0b75398c297f032f65c88fd616096fd25b9e4acbc28f09124';
   // SHA-256 of teacher passcode
   const DEFAULT_TEACHER_PASSCODE_HASH = 'ec6cabfaa340a93b512beef012a9cf5b46e7da6c56c5c23cb45f0e2da834860c';
@@ -713,7 +720,14 @@
       googleClientId: DEFAULT_GOOGLE_CLIENT_ID,
       teacherPasscodeHash: DEFAULT_TEACHER_PASSCODE_HASH,
       githubRepo: DEFAULT_GITHUB_REPO,
-      githubToken: ''
+      githubToken: '',
+      dbProvider: DEFAULT_GRADEBOOK_SYNC_URL && !DEFAULT_FIREBASE_CONFIG.projectId ? 'apps_script' : 'firebase',
+      firebaseProjectId: DEFAULT_FIREBASE_CONFIG.projectId,
+      firebaseApiKey: DEFAULT_FIREBASE_CONFIG.apiKey,
+      firebaseTeacherEmail: '',
+      firebaseTeacherPassword: '',
+      gradebookSyncUrl: DEFAULT_GRADEBOOK_SYNC_URL,
+      gradebookTeacherKey: ''
     },
     editorFontSize: 14,
     theme: 'dark' // 'dark' | 'light'
@@ -736,8 +750,14 @@
   let pendingPackSync = false;
   let lastPackSyncAt = 0;
   let studentAutoSyncTimer = null;
+  let teacherGbSyncTimer = null;
+  let isSyncingGradebook = false;
+  let lastGbSyncAt = 0;
+  let firebaseAuthCache = { email: '', idToken: '', expiresAt: 0 };
   let isPublishingLive = false;
   let pendingLivePublish = null; // { silentIfNoToken: boolean } | null
+  const tabSyncChannel =
+    typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('hkdse_ict_core_d_sync') : null;
 
   function loadState() {
     try {
@@ -782,7 +802,16 @@
               ? DEFAULT_TEACHER_PASSCODE_HASH
               : parsed.authConfig.teacherPasscodeHash,
           githubRepo: parsed.authConfig?.githubRepo || DEFAULT_GITHUB_REPO,
-          githubToken: parsed.authConfig?.githubToken || ''
+          githubToken: parsed.authConfig?.githubToken || '',
+          dbProvider:
+            parsed.authConfig?.dbProvider ||
+            (parsed.authConfig?.gradebookSyncUrl && !parsed.authConfig?.firebaseProjectId ? 'apps_script' : 'firebase'),
+          firebaseProjectId: parsed.authConfig?.firebaseProjectId || DEFAULT_FIREBASE_CONFIG.projectId,
+          firebaseApiKey: parsed.authConfig?.firebaseApiKey || DEFAULT_FIREBASE_CONFIG.apiKey,
+          firebaseTeacherEmail: parsed.authConfig?.firebaseTeacherEmail || '',
+          firebaseTeacherPassword: parsed.authConfig?.firebaseTeacherPassword || '',
+          gradebookSyncUrl: parsed.authConfig?.gradebookSyncUrl || DEFAULT_GRADEBOOK_SYNC_URL,
+          gradebookTeacherKey: parsed.authConfig?.gradebookTeacherKey || ''
         }
       };
     } catch (err) {
@@ -935,8 +964,17 @@
     teacherQuestionList: document.getElementById('teacher-question-list'),
     teacherEditorPane: document.getElementById('teacher-editor-pane'),
     gradebookKpis: document.getElementById('gradebook-kpis'),
+    gbSyncDot: document.getElementById('gb-sync-dot'),
+    gbSyncStatusText: document.getElementById('gb-sync-status-text'),
+    btnOpenGbSetup: document.getElementById('btn-open-gb-setup'),
+    btnSyncGradebook: document.getElementById('btn-sync-gradebook'),
+    gbFilterBigClass: document.getElementById('gb-filter-big-class'),
+    gbFilterSmallClass: document.getElementById('gb-filter-small-class'),
     gbFilterStudent: document.getElementById('gb-filter-student'),
     gbFilterQuestion: document.getElementById('gb-filter-question'),
+    gbFilterScore: document.getElementById('gb-filter-score'),
+    btnGbResetFilters: document.getElementById('btn-gb-reset-filters'),
+    inputImportSubmissions: document.getElementById('input-import-submissions'),
     btnExportCsv: document.getElementById('btn-export-csv'),
     btnClearGradebook: document.getElementById('btn-clear-gradebook'),
     gradebookTableBody: document.getElementById('gradebook-table-body'),
@@ -969,6 +1007,21 @@
     authGoogleClientId: document.getElementById('auth-google-client-id'),
     authGithubRepo: document.getElementById('auth-github-repo'),
     authGithubToken: document.getElementById('auth-github-token'),
+    authDbProvider: document.getElementById('auth-db-provider'),
+    authFirebasePanel: document.getElementById('auth-firebase-panel'),
+    authAppsScriptPanel: document.getElementById('auth-apps-script-panel'),
+    authFirebaseProjectId: document.getElementById('auth-firebase-project-id'),
+    authFirebaseApiKey: document.getElementById('auth-firebase-api-key'),
+    authFirebaseTeacherEmail: document.getElementById('auth-firebase-teacher-email'),
+    authFirebaseTeacherPassword: document.getElementById('auth-firebase-teacher-password'),
+    btnToggleFirebaseGuide: document.getElementById('btn-toggle-firebase-guide'),
+    firebaseGuideBox: document.getElementById('firebase-guide-box'),
+    btnCopyFirebaseRules: document.getElementById('btn-copy-firebase-rules'),
+    authGradebookSyncUrl: document.getElementById('auth-gradebook-sync-url'),
+    authGradebookKey: document.getElementById('auth-gradebook-key'),
+    btnToggleAppsScript: document.getElementById('btn-toggle-apps-script'),
+    appsScriptGuideBox: document.getElementById('apps-script-guide-box'),
+    btnCopyAppsScript: document.getElementById('btn-copy-apps-script'),
     btnCloseTeacherAuth: document.getElementById('btn-close-teacher-auth'),
     btnCancelTeacherAuth: document.getElementById('btn-cancel-teacher-auth'),
 
@@ -1722,6 +1775,7 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
     const remaining = getStudentOwnAiQuestions();
     state.activeAiQuestionId = remaining[0]?.id || null;
     saveState();
+    deleteStudentAiQuestionFromFirebase(q.id);
     renderStudentProblem();
     showToast('Deleted question from your AI Self-Practice.', 'info');
   }
@@ -2229,6 +2283,7 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
         passed: passedCount,
         total,
         timestamp: new Date().toISOString(),
+        cloudSynced: false,
         code,
         results: caseResults.map((r) => ({
           index: r.index,
@@ -2242,6 +2297,14 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
 
       state.gradebook.unshift(attempt);
       saveState();
+      broadcastGradebookUpdate(attempt);
+
+      // Push immediately to Teacher's Cloud Database if configured
+      let syncNote = '';
+      if (hasCloudDatabaseConfigured()) {
+        const synced = await pushSubmissionToCloud(attempt);
+        syncNote = synced ? ' · Saved to Cloud Database ✓' : ' · Saved locally (cloud sync pending)';
+      }
 
       // Update UI badges & render detailed breakdown
       el.resultsScorePill.classList.remove('hidden');
@@ -2257,7 +2320,7 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
       renderGradingResults(attempt, caseResults);
       renderStudentProblem();
       updateTeacherBadges();
-      showToast(`Submission saved to gradebook (${score}%)`, score === 100 ? 'success' : 'info');
+      showToast(`Submission saved to gradebook (${score}%)${syncNote}`, score === 100 ? 'success' : 'info');
     } catch (err) {
       el.panelConsoleResults.innerHTML = `<div class="bg-rose-950/60 border border-rose-500/40 rounded-lg p-3 text-xs text-rose-200">${escapeHtml(err.message)}</div>`;
       showToast('Grading interrupted: ' + err.message, 'error');
@@ -2353,7 +2416,13 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
             Score: ${attempt.score}% (${attempt.passed} / ${attempt.total} Test Cases Passed)
           </div>
           <div class="text-xs opacity-80">
-            Saved for ${escapeHtml(attempt.studentName)} (${escapeHtml(formatStudentClassLabel(attempt))}) · ${escapeHtml(formatTimestamp(attempt.timestamp))}
+            Saved for ${escapeHtml(attempt.studentName)} (${escapeHtml(formatStudentClassLabel(attempt))}) · ${escapeHtml(formatTimestamp(attempt.timestamp))}${
+              attempt.cloudSynced
+                ? ' · <span class="font-semibold text-emerald-300">Saved to Cloud Database</span>'
+                : hasCloudDatabaseConfigured()
+                  ? ' · <span class="text-amber-300">Saved locally (cloud sync pending)</span>'
+                  : ''
+            }
           </div>
         </div>
         <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-black/25">
@@ -2622,6 +2691,7 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
         }
         saveState();
         switchStudentSection('ai');
+        pushStudentAiQuestionToFirebase(newQuestion);
         showToast(`Generated "${newQuestion.title}" [${newQuestion.topic}] (saved to My AI Questions)`, 'success');
       }
       updateTeacherBadges();
@@ -2694,6 +2764,7 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
       el.teacherQuestionsPanel.classList.add('hidden');
       el.teacherGradebookPanel.classList.remove('hidden');
       renderGradebookView();
+      syncGradebookFromCloud(true);
     }
   }
 
@@ -3287,54 +3358,704 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
   }
 
   // --------------------------------------------------------------------------
-  // TEACHER GRADEBOOK VIEW
+  // TEACHER GRADEBOOK VIEW, CLASS FILTERS & CLOUD SYNC
   // --------------------------------------------------------------------------
+  const APPS_SCRIPT_TEMPLATE = [
+    '// Paste into Google Sheets -> Extensions -> Apps Script -> Deploy as Web App',
+    'const SHEET_NAME = "Submissions";',
+    'const TEACHER_KEY = ""; // Optional: match "Teacher Read Key" in Access Settings',
+    '',
+    'function getSheet_() {',
+    '  const ss = SpreadsheetApp.getActiveSpreadsheet();',
+    '  let sh = ss.getSheetByName(SHEET_NAME);',
+    '  if (!sh) {',
+    '    sh = ss.insertSheet(SHEET_NAME);',
+    '    sh.appendRow(["id","timestamp","studentName","bigClass","bigClassNo","smallClass","smallClassNo","studentEmail","questionId","questionTitle","questionSource","score","passed","total","code","resultsJson"]);',
+    '  }',
+    '  return sh;',
+    '}',
+    '',
+    'function jsonOut_(obj) {',
+    '  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);',
+    '}',
+    '',
+    'function doPost(e) {',
+    '  const lock = LockService.getScriptLock();',
+    '  lock.waitLock(10000);',
+    '  try {',
+    '    const body = JSON.parse((e.postData && e.postData.contents) || "{}");',
+    '    const sh = getSheet_();',
+    '    if (body.action === "clear") {',
+    '      if (TEACHER_KEY && body.key !== TEACHER_KEY) return jsonOut_({ ok: false, error: "Unauthorized" });',
+    '      if (sh.getLastRow() > 1) sh.deleteRows(2, sh.getLastRow() - 1);',
+    '      return jsonOut_({ ok: true });',
+    '    }',
+    '    const sub = body.submission || body;',
+    '    if (!sub || !sub.id) return jsonOut_({ ok: false, error: "Missing submission" });',
+    '    const lastRow = sh.getLastRow();',
+    '    if (lastRow > 1) {',
+    '      const ids = sh.getRange(2, 1, lastRow - 1, 1).getValues().flat();',
+    '      if (ids.indexOf(sub.id) !== -1) return jsonOut_({ ok: true, id: sub.id, duplicate: true });',
+    '    }',
+    '    sh.appendRow([',
+    '      sub.id, sub.timestamp || new Date().toISOString(), sub.studentName || "",',
+    '      sub.bigClass || "", sub.bigClassNo || "", sub.smallClass || "", sub.smallClassNo || "",',
+    '      sub.studentEmail || "", sub.questionId || "", sub.questionTitle || "", sub.questionSource || "teacher",',
+    '      Number(sub.score || 0), Number(sub.passed || 0), Number(sub.total || 0),',
+    '      sub.code || "", JSON.stringify(sub.results || [])',
+    '    ]);',
+    '    return jsonOut_({ ok: true, id: sub.id });',
+    '  } catch (err) {',
+    '    return jsonOut_({ ok: false, error: String(err) });',
+    '  } finally {',
+    '    lock.releaseLock();',
+    '  }',
+    '}',
+    '',
+    'function doGet(e) {',
+    '  try {',
+    '    if (TEACHER_KEY && (!e || !e.parameter || e.parameter.key !== TEACHER_KEY)) {',
+    '      return jsonOut_({ ok: false, error: "Invalid teacher key" });',
+    '    }',
+    '    const sh = getSheet_();',
+    '    const rows = sh.getDataRange().getValues();',
+    '    if (rows.length <= 1) return jsonOut_({ ok: true, submissions: [] });',
+    '    const submissions = rows.slice(1).map((r) => ({',
+    '      id: String(r[0]), timestamp: String(r[1]), studentName: String(r[2]),',
+    '      bigClass: String(r[3]), bigClassNo: String(r[4]), smallClass: String(r[5]), smallClassNo: String(r[6]),',
+    '      studentEmail: String(r[7]), questionId: String(r[8]), questionTitle: String(r[9]),',
+    '      questionSource: String(r[10] || "teacher"), score: Number(r[11] || 0),',
+    '      passed: Number(r[12] || 0), total: Number(r[13] || 0),',
+    '      code: String(r[14] || ""), results: r[15] ? JSON.parse(String(r[15])) : []',
+    '    }));',
+    '    return jsonOut_({ ok: true, submissions });',
+    '  } catch (err) {',
+    '    return jsonOut_({ ok: false, error: String(err) });',
+    '  }',
+    '}'
+  ].join('\n');
+
+  const FIREBASE_RULES_TEMPLATE = [
+    "rules_version = '2';",
+    'service cloud.firestore {',
+    '  match /databases/{database}/documents {',
+    '    // Students (@ghs.edu.hk) can create submissions; Teachers read/clear Gradebook.',
+    '    // If using strict Firebase Auth for teachers, add your teacher email + password in Access Settings.',
+    '    match /submissions/{subId} {',
+    "      allow create: if request.resource.data.studentEmail.matches('.*@ghs\\\\.edu\\\\.hk');",
+    '      allow read, delete: if request.auth == null || request.auth.token.email in [',
+    "        'chkv@ghs.edu.hk', 'ngad@ghs.edu.hk', 'yamk@ghs.edu.hk',",
+    "        'chbs@ghs.edu.hk', 'mab@ghs.edu.hk', 'fio@ghs.edu.hk'",
+    '      ];',
+    '    }',
+    '    // Each student saves & loads their own AI Self-Practice questions',
+    '    match /student_ai_questions/{qId} {',
+    "      allow create: if request.resource.data.ownerEmail.matches('.*@ghs\\\\.edu\\\\.hk');",
+    '      allow read, delete: if true;',
+    '    }',
+    '  }',
+    '}'
+  ].join('\n');
+
+  function getGradebookSyncUrl() {
+    return (state.authConfig?.gradebookSyncUrl || DEFAULT_GRADEBOOK_SYNC_URL || '').trim();
+  }
+
+  function getFirebaseConfig() {
+    const projectId = (state.authConfig?.firebaseProjectId || DEFAULT_FIREBASE_CONFIG.projectId || '').trim();
+    const apiKey = (state.authConfig?.firebaseApiKey || DEFAULT_FIREBASE_CONFIG.apiKey || '').trim();
+    return projectId && apiKey ? { projectId, apiKey } : null;
+  }
+
+  function getActiveCloudBackend() {
+    const pref = state.authConfig?.dbProvider || 'firebase';
+    const fb = getFirebaseConfig();
+    const gsUrl = getGradebookSyncUrl();
+    if (pref === 'apps_script') {
+      if (gsUrl) return { type: 'apps_script', url: gsUrl };
+      if (fb) return { type: 'firebase', ...fb };
+      return null;
+    }
+    if (fb) return { type: 'firebase', ...fb };
+    if (gsUrl) return { type: 'apps_script', url: gsUrl };
+    return null;
+  }
+
+  function hasCloudDatabaseConfigured() {
+    return Boolean(getActiveCloudBackend());
+  }
+
+  function toFirestoreValue(val) {
+    if (val === null || val === undefined) return { nullValue: null };
+    if (typeof val === 'boolean') return { booleanValue: val };
+    if (typeof val === 'number') {
+      if (!Number.isFinite(val)) return { integerValue: '0' };
+      return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+    }
+    if (typeof val === 'string') return { stringValue: val };
+    if (Array.isArray(val)) return { arrayValue: { values: val.map(toFirestoreValue) } };
+    if (typeof val === 'object') return { mapValue: { fields: toFirestoreFields(val) } };
+    return { stringValue: String(val) };
+  }
+
+  function toFirestoreFields(obj) {
+    const out = {};
+    Object.keys(obj || {}).forEach((k) => {
+      if (obj[k] !== undefined) out[k] = toFirestoreValue(obj[k]);
+    });
+    return out;
+  }
+
+  function fromFirestoreValue(v) {
+    if (!v || typeof v !== 'object') return null;
+    if ('stringValue' in v) return v.stringValue;
+    if ('integerValue' in v) return Number(v.integerValue);
+    if ('doubleValue' in v) return Number(v.doubleValue);
+    if ('booleanValue' in v) return Boolean(v.booleanValue);
+    if ('timestampValue' in v) return v.timestampValue;
+    if ('nullValue' in v) return null;
+    if ('arrayValue' in v) {
+      return Array.isArray(v.arrayValue?.values) ? v.arrayValue.values.map(fromFirestoreValue) : [];
+    }
+    if ('mapValue' in v) {
+      return fromFirestoreFields(v.mapValue?.fields || {});
+    }
+    return null;
+  }
+
+  function fromFirestoreFields(fields) {
+    const obj = {};
+    Object.keys(fields || {}).forEach((k) => {
+      obj[k] = fromFirestoreValue(fields[k]);
+    });
+    return obj;
+  }
+
+  function fromFirestoreDoc(doc) {
+    if (!doc) return null;
+    const obj = fromFirestoreFields(doc.fields || {});
+    if (!obj.id && doc.name) {
+      obj.id = doc.name.split('/').pop();
+    }
+    return obj;
+  }
+
+  async function firebaseSignInIfConfigured(apiKey) {
+    const email = (state.authConfig?.firebaseTeacherEmail || '').trim();
+    const password = state.authConfig?.firebaseTeacherPassword || '';
+    if (!email || !password || !apiKey) return null;
+    if (
+      firebaseAuthCache.idToken &&
+      firebaseAuthCache.email === email &&
+      Date.now() < firebaseAuthCache.expiresAt - 60000
+    ) {
+      return firebaseAuthCache.idToken;
+    }
+    const resp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, returnSecureToken: true })
+      }
+    );
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.idToken) {
+      throw new Error(data?.error?.message || `Firebase Auth HTTP ${resp.status}`);
+    }
+    firebaseAuthCache = {
+      email,
+      idToken: data.idToken,
+      expiresAt: Date.now() + Number(data.expiresIn || 3600) * 1000
+    };
+    return firebaseAuthCache.idToken;
+  }
+
+  async function firebaseHeaders(apiKey, withTeacherAuth = false) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (withTeacherAuth) {
+      const token = await firebaseSignInIfConfigured(apiKey);
+      if (token) headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
+  }
+
+  function firestoreDocErrorText(respStatus, errData) {
+    const msg = errData?.error?.message;
+    return msg ? `Firebase HTTP ${respStatus}: ${msg}` : `Firebase HTTP ${respStatus}`;
+  }
+
+  function broadcastGradebookUpdate(attempt) {
+    if (!tabSyncChannel || !attempt) return;
+    try {
+      tabSyncChannel.postMessage({ type: 'gradebook_added', attempt });
+    } catch {}
+  }
+
+  function normalizeGradebookEntry(raw) {
+    if (!raw || !raw.id) return null;
+    let parsedResults = [];
+    if (Array.isArray(raw.results)) parsedResults = raw.results;
+    else if (typeof raw.resultsJson === 'string' && raw.resultsJson) {
+      try { parsedResults = JSON.parse(raw.resultsJson); } catch {}
+    }
+    return {
+      id: String(raw.id),
+      studentName: String(raw.studentName || 'Unknown'),
+      bigClass: String(raw.bigClass || raw.studentClass || '').trim(),
+      bigClassNo: String(raw.bigClassNo || raw.classNo || '').trim(),
+      smallClass: String(raw.smallClass || '').trim(),
+      smallClassNo: String(raw.smallClassNo || '').trim(),
+      studentEmail: String(raw.studentEmail || '').trim(),
+      questionId: String(raw.questionId || ''),
+      questionTitle: String(raw.questionTitle || 'Untitled Question'),
+      questionSource: String(raw.questionSource || 'teacher'),
+      score: Number(raw.score ?? 0),
+      passed: Number(raw.passed ?? 0),
+      total: Number(raw.total ?? 0),
+      timestamp: raw.timestamp ? String(raw.timestamp) : new Date().toISOString(),
+      cloudSynced: Boolean(raw.cloudSynced),
+      code: String(raw.code || ''),
+      results: parsedResults
+    };
+  }
+
+  function mergeGradebookEntries(incomingList, markSynced = true) {
+    if (!Array.isArray(incomingList) || incomingList.length === 0) return 0;
+    const byId = new Map();
+    state.gradebook.forEach((item) => {
+      const norm = normalizeGradebookEntry(item);
+      if (norm) byId.set(norm.id, norm);
+    });
+
+    let added = 0;
+    incomingList.forEach((raw) => {
+      const norm = normalizeGradebookEntry(raw);
+      if (!norm) return;
+      if (markSynced) norm.cloudSynced = true;
+      if (!byId.has(norm.id)) {
+        byId.set(norm.id, norm);
+        added++;
+      } else if (markSynced) {
+        byId.get(norm.id).cloudSynced = true;
+      }
+    });
+
+    if (added > 0 || markSynced) {
+      state.gradebook = Array.from(byId.values()).sort(
+        (a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0)
+      );
+      saveState();
+      updateTeacherBadges();
+      if (state.role === 'teacher' && state.teacherTab === 'gradebook') {
+        renderGradebookView();
+      }
+    }
+    return added;
+  }
+
+  async function pushSubmissionToCloud(attempt) {
+    const backend = getActiveCloudBackend();
+    if (!backend || !attempt || navigator.onLine === false) return false;
+    try {
+      if (backend.type === 'firebase') {
+        const docBody = {
+          id: attempt.id,
+          studentName: attempt.studentName || '',
+          bigClass: attempt.bigClass || '',
+          bigClassNo: attempt.bigClassNo || '',
+          smallClass: attempt.smallClass || '',
+          smallClassNo: attempt.smallClassNo || '',
+          studentEmail: attempt.studentEmail || '',
+          questionId: attempt.questionId || '',
+          questionTitle: attempt.questionTitle || '',
+          questionSource: attempt.questionSource || 'teacher',
+          score: Number(attempt.score ?? 0),
+          passed: Number(attempt.passed ?? 0),
+          total: Number(attempt.total ?? 0),
+          timestamp: attempt.timestamp || new Date().toISOString(),
+          code: attempt.code || '',
+          results: Array.isArray(attempt.results) ? attempt.results : []
+        };
+        const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(backend.projectId)}/databases/(default)/documents/submissions?documentId=${encodeURIComponent(attempt.id)}&key=${encodeURIComponent(backend.apiKey)}`;
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fields: toFirestoreFields(docBody) })
+        });
+        if (!resp.ok && resp.status !== 409) return false;
+      } else {
+        const resp = await fetch(backend.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'submit', submission: attempt })
+        });
+        if (!resp.ok) return false;
+        const data = await resp.json().catch(() => null);
+        if (data && data.ok === false) return false;
+      }
+
+      const stored = state.gradebook.find((g) => g.id === attempt.id);
+      if (stored) stored.cloudSynced = true;
+      attempt.cloudSynced = true;
+      saveState();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function pushPendingSubmissionsToCloud() {
+    if (!hasCloudDatabaseConfigured() || navigator.onLine === false) return;
+    const pending = state.gradebook.filter((g) => !g.cloudSynced).slice(0, 20);
+    for (const item of pending) {
+      await pushSubmissionToCloud(item);
+    }
+  }
+
+  async function pushStudentAiQuestionToFirebase(q) {
+    const fb = getFirebaseConfig();
+    if (!fb || !q || !q.id || navigator.onLine === false) return false;
+    try {
+      const payload = {
+        ...q,
+        source: 'ai_student',
+        ownerEmail: (q.ownerEmail || state.session?.email || '').trim().toLowerCase(),
+        createdAt: new Date().toISOString()
+      };
+      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/student_ai_questions?documentId=${encodeURIComponent(q.id)}&key=${encodeURIComponent(fb.apiKey)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: toFirestoreFields(payload) })
+      });
+      return resp.ok || resp.status === 409;
+    } catch {
+      return false;
+    }
+  }
+
+  async function syncStudentAiQuestionsFromFirebase() {
+    const fb = getFirebaseConfig();
+    const email = (state.session?.email || '').trim().toLowerCase();
+    if (!fb || !email || state.session?.role === 'teacher' || navigator.onLine === false) return;
+    try {
+      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents:runQuery?key=${encodeURIComponent(fb.apiKey)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: 'student_ai_questions' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'ownerEmail' },
+                op: 'EQUAL',
+                value: { stringValue: email }
+              }
+            }
+          }
+        })
+      });
+      if (!resp.ok) return;
+      const rows = await resp.json();
+      if (!Array.isArray(rows)) return;
+      const existingIds = new Set(state.questions.map((item) => item.id));
+      let added = 0;
+      rows.forEach((entry) => {
+        if (!entry?.document) return;
+        const doc = fromFirestoreDoc(entry.document);
+        if (doc && doc.id && doc.title && !existingIds.has(doc.id)) {
+          state.questions.push({ ...doc, source: 'ai_student', ownerEmail: email });
+          existingIds.add(doc.id);
+          added++;
+        }
+      });
+      if (added > 0) {
+        saveState();
+        if (state.role === 'student') renderStudentProblem();
+      }
+    } catch {
+      // Optional sync; ignore if rules restrict student_ai_questions
+    }
+  }
+
+  async function deleteStudentAiQuestionFromFirebase(qid) {
+    const fb = getFirebaseConfig();
+    if (!fb || !qid || navigator.onLine === false) return;
+    try {
+      await fetch(
+        `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/student_ai_questions/${encodeURIComponent(qid)}?key=${encodeURIComponent(fb.apiKey)}`,
+        { method: 'DELETE' }
+      );
+    } catch {}
+  }
+
+  function updateGradebookSyncBanner(extraMsg = '') {
+    const backend = getActiveCloudBackend();
+    if (!el.gbSyncDot || !el.gbSyncStatusText) return;
+    if (!backend) {
+      el.gbSyncDot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
+      el.gbSyncStatusText.textContent =
+        'Local Browser Only — connect Firebase Firestore in Access Settings to save all student submissions in a cloud database, or use Import (.json).';
+      if (el.btnSyncGradebook) el.btnSyncGradebook.textContent = 'Sync Submissions';
+      return;
+    }
+    const dbName = backend.type === 'firebase' ? `Firebase (${backend.projectId})` : 'Google Sheets';
+    el.gbSyncDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+    el.gbSyncStatusText.textContent =
+      extraMsg ||
+      (lastGbSyncAt
+        ? `${dbName} Connected · Last synced ${new Date(lastGbSyncAt).toLocaleTimeString('en-HK')}`
+        : `${dbName} Connected · Auto-syncs when opening Gradebook`);
+  }
+
+  async function syncGradebookFromCloud(quiet = true) {
+    const backend = getActiveCloudBackend();
+    updateGradebookSyncBanner();
+    if (!backend) {
+      if (!quiet) {
+        openTeacherAuthModal(true);
+        showToast('Configure your Firebase Project ID & Web API Key in Access Settings first.', 'info');
+      }
+      return;
+    }
+    if (isSyncingGradebook) return;
+    isSyncingGradebook = true;
+    if (el.btnSyncGradebook) el.btnSyncGradebook.disabled = true;
+
+    try {
+      let list = [];
+      if (backend.type === 'firebase') {
+        const headers = await firebaseHeaders(backend.apiKey, true);
+        let pageToken = '';
+        for (let page = 0; page < 10; page++) {
+          const qs = `pageSize=300${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}&key=${encodeURIComponent(backend.apiKey)}`;
+          const resp = await fetch(
+            `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(backend.projectId)}/databases/(default)/documents/submissions?${qs}`,
+            { headers, cache: 'no-store' }
+          );
+          if (!resp.ok) {
+            const errData = await resp.json().catch(() => ({}));
+            throw new Error(firestoreDocErrorText(resp.status, errData));
+          }
+          const data = await resp.json();
+          if (Array.isArray(data.documents)) {
+            data.documents.forEach((doc) => {
+              const obj = fromFirestoreDoc(doc);
+              if (obj) list.push(obj);
+            });
+          }
+          if (!data.nextPageToken) break;
+          pageToken = data.nextPageToken;
+        }
+      } else {
+        const key = (state.authConfig?.gradebookTeacherKey || '').trim();
+        const sep = backend.url.includes('?') ? '&' : '?';
+        const reqUrl = `${backend.url}${sep}action=list${key ? `&key=${encodeURIComponent(key)}` : ''}&t=${Date.now()}`;
+        const resp = await fetch(reqUrl, { cache: 'no-store' });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        if (data && data.ok === false) {
+          throw new Error(data.error || 'Cloud Gradebook rejected request');
+        }
+        list = Array.isArray(data) ? data : data?.submissions || data?.gradebook || [];
+      }
+
+      const added = mergeGradebookEntries(list, true);
+      lastGbSyncAt = Date.now();
+      const dbName = backend.type === 'firebase' ? `Firebase (${backend.projectId})` : 'Google Sheets';
+      updateGradebookSyncBanner(
+        `${dbName} Connected · Last synced ${new Date(lastGbSyncAt).toLocaleTimeString('en-HK')}`
+      );
+      if (!quiet) {
+        showToast(
+          added > 0
+            ? `Synced ${added} new student submission(s) from database!`
+            : 'Gradebook is already up to date.',
+          'success'
+        );
+      } else if (added > 0) {
+        showToast(`Received ${added} new student submission(s).`, 'info');
+      }
+    } catch (err) {
+      console.error('Gradebook cloud sync failed:', err);
+      updateGradebookSyncBanner(`Cloud sync error: ${err.message}`);
+      if (!quiet) showToast(`Gradebook sync failed: ${err.message}`, 'error');
+    } finally {
+      isSyncingGradebook = false;
+      if (el.btnSyncGradebook) el.btnSyncGradebook.disabled = false;
+    }
+  }
+
+  function importSubmissionsFromFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const parsed = JSON.parse(e.target.result);
+        const list = Array.isArray(parsed)
+          ? parsed
+          : Array.isArray(parsed?.gradebook)
+            ? parsed.gradebook
+            : Array.isArray(parsed?.submissions)
+              ? parsed.submissions
+              : null;
+        if (!list) {
+          throw new Error('Expected a JSON file containing "gradebook" or "submissions" array.');
+        }
+        const added = mergeGradebookEntries(list, false);
+        showToast(
+          added > 0
+            ? `Imported ${added} new student submission(s) into Gradebook.`
+            : 'All submissions in this file are already in Gradebook.',
+          added > 0 ? 'success' : 'info'
+        );
+      } catch (err) {
+        showToast(`Import failed: ${err.message}`, 'error');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function populateClassFilterOptions(selectEl, values, allLabel, prevValue) {
+    if (!selectEl) return 'ALL';
+    selectEl.innerHTML = `<option value="ALL">${allLabel}</option>`;
+    values.forEach((cls) => {
+      const opt = document.createElement('option');
+      opt.value = cls;
+      opt.textContent = cls;
+      if (cls.toLowerCase() === String(prevValue || '').toLowerCase()) {
+        opt.selected = true;
+      }
+      selectEl.appendChild(opt);
+    });
+    return selectEl.value || 'ALL';
+  }
+
+  function getFilteredGradebook() {
+    const all = state.gradebook;
+    const bigFilter = (el.gbFilterBigClass?.value || 'ALL').trim();
+    const smallFilter = (el.gbFilterSmallClass?.value || 'ALL').trim();
+    const questionFilter = el.gbFilterQuestion?.value || 'ALL';
+    const scoreFilter = el.gbFilterScore?.value || 'ALL';
+    const studentFilter = (el.gbFilterStudent?.value || '').trim().toLowerCase();
+
+    return all.filter((item) => {
+      const itemBig = (item.bigClass || item.studentClass || '').trim();
+      const itemSmall = (item.smallClass || '').trim();
+      const matchesBig =
+        bigFilter === 'ALL' || itemBig.toLowerCase() === bigFilter.toLowerCase();
+      const matchesSmall =
+        smallFilter === 'ALL' || itemSmall.toLowerCase() === smallFilter.toLowerCase();
+      const matchesQuestion = questionFilter === 'ALL' || item.questionId === questionFilter;
+
+      let matchesScore = true;
+      if (scoreFilter === 'FULL') matchesScore = item.score === 100;
+      else if (scoreFilter === 'PASS') matchesScore = item.score >= 50;
+      else if (scoreFilter === 'FAIL') matchesScore = item.score < 50;
+
+      const matchesStudent =
+        !studentFilter ||
+        item.studentName.toLowerCase().includes(studentFilter) ||
+        itemBig.toLowerCase().includes(studentFilter) ||
+        (item.bigClassNo || item.classNo || '').toLowerCase().includes(studentFilter) ||
+        itemSmall.toLowerCase().includes(studentFilter) ||
+        (item.smallClassNo || '').toLowerCase().includes(studentFilter) ||
+        (item.studentEmail || '').toLowerCase().includes(studentFilter) ||
+        (item.questionTitle || '').toLowerCase().includes(studentFilter);
+
+      return matchesBig && matchesSmall && matchesQuestion && matchesScore && matchesStudent;
+    });
+  }
+
   function renderGradebookView() {
     const all = state.gradebook;
+    updateGradebookSyncBanner();
 
-    // Populate Question filter dropdown preserving current value
+    // Populate Big Class & Small Class dropdowns dynamically from submissions
+    const prevBig = el.gbFilterBigClass?.value || 'ALL';
+    const prevSmall = el.gbFilterSmallClass?.value || 'ALL';
+
+    const bigClasses = Array.from(
+      new Set(
+        all
+          .map((g) => (g.bigClass || g.studentClass || '').trim().toUpperCase())
+          .filter(Boolean)
+      )
+    ).sort();
+    const activeBig = populateClassFilterOptions(
+      el.gbFilterBigClass,
+      bigClasses,
+      'All Big Classes',
+      prevBig
+    );
+
+    const smallSource =
+      activeBig === 'ALL'
+        ? all
+        : all.filter((g) => (g.bigClass || g.studentClass || '').trim().toUpperCase() === activeBig);
+    const smallClasses = Array.from(
+      new Set(smallSource.map((g) => (g.smallClass || '').trim().toUpperCase()).filter(Boolean))
+    ).sort();
+    populateClassFilterOptions(
+      el.gbFilterSmallClass,
+      smallClasses,
+      'All Small Classes',
+      prevSmall
+    );
+
+    // Populate Question filter dropdown from state.questions + historical submissions
     const prevQFilter = el.gbFilterQuestion.value || 'ALL';
     el.gbFilterQuestion.innerHTML = '<option value="ALL">All Questions</option>';
+    const seenQIds = new Set();
     state.questions.forEach((q) => {
+      if (seenQIds.has(q.id)) return;
+      seenQIds.add(q.id);
       const opt = document.createElement('option');
       opt.value = q.id;
       opt.textContent = q.title;
       if (q.id === prevQFilter) opt.selected = true;
       el.gbFilterQuestion.appendChild(opt);
     });
-
-    const studentFilter = (el.gbFilterStudent.value || '').trim().toLowerCase();
-    const questionFilter = el.gbFilterQuestion.value;
-
-    const filtered = all.filter((item) => {
-      const matchesStudent =
-        !studentFilter ||
-        item.studentName.toLowerCase().includes(studentFilter) ||
-        (item.bigClass || item.studentClass || '').toLowerCase().includes(studentFilter) ||
-        (item.bigClassNo || item.classNo || '').toLowerCase().includes(studentFilter) ||
-        (item.smallClass || '').toLowerCase().includes(studentFilter) ||
-        (item.smallClassNo || '').toLowerCase().includes(studentFilter) ||
-        (item.studentEmail || '').toLowerCase().includes(studentFilter);
-      const matchesQuestion = questionFilter === 'ALL' || item.questionId === questionFilter;
-      return matchesStudent && matchesQuestion;
+    all.forEach((g) => {
+      if (!g.questionId || seenQIds.has(g.questionId)) return;
+      seenQIds.add(g.questionId);
+      const opt = document.createElement('option');
+      opt.value = g.questionId;
+      opt.textContent = `${g.questionTitle || g.questionId} (Archived)`;
+      if (g.questionId === prevQFilter) opt.selected = true;
+      el.gbFilterQuestion.appendChild(opt);
     });
 
-    // Compute KPIs across filtered or total
-    const totalAttempts = all.length;
+    const filtered = getFilteredGradebook();
+    const hasActiveFilter =
+      (el.gbFilterBigClass?.value || 'ALL') !== 'ALL' ||
+      (el.gbFilterSmallClass?.value || 'ALL') !== 'ALL' ||
+      (el.gbFilterQuestion?.value || 'ALL') !== 'ALL' ||
+      (el.gbFilterScore?.value || 'ALL') !== 'ALL' ||
+      Boolean((el.gbFilterStudent?.value || '').trim());
+
+    el.btnGbResetFilters?.classList.toggle('hidden', !hasActiveFilter);
+
+    // Compute KPIs over the current filtered class/question view
+    const totalAttempts = filtered.length;
     const avgScore =
       totalAttempts > 0
-        ? Math.round(all.reduce((sum, a) => sum + a.score, 0) / totalAttempts)
+        ? Math.round(filtered.reduce((sum, a) => sum + a.score, 0) / totalAttempts)
         : 0;
-    const fullMarksCount = all.filter((a) => a.score === 100).length;
+    const fullMarksCount = filtered.filter((a) => a.score === 100).length;
     const uniqueStudents = new Set(
-      all.map((a) =>
+      filtered.map((a) =>
         (a.studentEmail || `${a.studentName}|${a.bigClass || a.studentClass || ''}|${a.bigClassNo || a.classNo || ''}`).trim().toLowerCase()
       )
     ).size;
 
     el.gradebookKpis.innerHTML = `
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
-        <div class="text-xs text-slate-400">Total Attempts</div>
+        <div class="text-xs text-slate-400">${hasActiveFilter ? `Filtered Attempts (${all.length} total)` : 'Total Attempts'}</div>
         <div class="text-2xl font-bold text-white mt-1">${totalAttempts}</div>
       </div>
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
@@ -3355,7 +4076,7 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
       el.gradebookTableBody.innerHTML = `
         <tr>
           <td colspan="10" class="py-10 text-center text-slate-500 text-xs sm:text-sm">
-            ${all.length === 0 ? 'No student submissions recorded yet. Have a student click "Submit & Grade" in Student Mode.' : 'No submissions match your current filters.'}
+            ${all.length === 0 ? 'No student submissions recorded yet. Have a student click "Submit & Grade" in Student Mode, or Sync Submissions.' : 'No submissions match your current filters.'}
           </td>
         </tr>`;
       return;
@@ -3433,13 +4154,14 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
   }
 
   function exportGradebookCsv() {
-    if (state.gradebook.length === 0) {
-      showToast('Gradebook is empty.', 'warning');
+    const listToExport = getFilteredGradebook();
+    if (listToExport.length === 0) {
+      showToast('No matching gradebook records to export.', 'warning');
       return;
     }
     const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const header = ['Student Name', 'Big Class', 'Big Class No', 'Small Class', 'Small Class No', 'School Email', 'Question', 'Score (%)', 'Passed', 'Total', 'Timestamp'];
-    const rows = state.gradebook.map((g) =>
+    const rows = listToExport.map((g) =>
       [
         csvCell(g.studentName),
         csvCell(g.bigClass || g.studentClass || ''),
@@ -3456,7 +4178,7 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
     );
     const csvContent = [header.join(','), ...rows].join('\n');
     downloadFile(csvContent, `hkdse-ict-gradebook-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv');
-    showToast('Gradebook exported as CSV.', 'success');
+    showToast(`Exported ${listToExport.length} gradebook record(s) as CSV.`, 'success');
   }
 
   // --------------------------------------------------------------------------
@@ -3711,6 +4433,7 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
       el.btnStudentProfile.title = `${state.session.email} — Click to edit Name, Big/Small Class & Class No.`;
       switchRole('student');
       loadTeacherPackFromServer(true);
+      syncStudentAiQuestionsFromFirebase();
     }
     switchStudentSection(state.studentSection || 'teacher');
   }
@@ -3718,6 +4441,12 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
   function signOutSession() {
     state.session = null;
     verifiedGoogleStudent = null;
+    firebaseAuthCache = { email: '', idToken: '', expiresAt: 0 };
+    if (state.authConfig?.firebaseTeacherAutoCaptured) {
+      state.authConfig.firebaseTeacherEmail = '';
+      state.authConfig.firebaseTeacherPassword = '';
+      state.authConfig.firebaseTeacherAutoCaptured = false;
+    }
     el.loginStudentEmail.readOnly = false;
     el.googleVerifiedBadge.classList.add('hidden');
     saveState();
@@ -3837,7 +4566,16 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
           const list = Array.isArray(parsed) ? parsed : parsed?.questions;
           if (!Array.isArray(list)) throw new Error('Invalid question pack');
           const ts = parsed?.exportedAt ? Date.parse(parsed.exportedAt) || 0 : 0;
-          return { list, ts, idx };
+          const gbUrl = typeof parsed?.gradebookSyncUrl === 'string' ? parsed.gradebookSyncUrl.trim() : '';
+          const fbCfg =
+            parsed?.firebaseConfig && typeof parsed.firebaseConfig === 'object'
+              ? {
+                  projectId: String(parsed.firebaseConfig.projectId || '').trim(),
+                  apiKey: String(parsed.firebaseConfig.apiKey || '').trim()
+                }
+              : null;
+          const dbPref = typeof parsed?.gradebookProvider === 'string' ? parsed.gradebookProvider : '';
+          return { list, ts, idx, gbUrl, fbCfg, dbPref };
         })
       );
 
@@ -3854,6 +4592,33 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
       }
 
       const best = candidates[0];
+      let cloudConfigUpdated = false;
+      if (state.session?.role !== 'teacher') {
+        if (
+          best.fbCfg &&
+          best.fbCfg.projectId &&
+          best.fbCfg.apiKey &&
+          (state.authConfig.firebaseProjectId !== best.fbCfg.projectId ||
+            state.authConfig.firebaseApiKey !== best.fbCfg.apiKey)
+        ) {
+          state.authConfig.firebaseProjectId = best.fbCfg.projectId;
+          state.authConfig.firebaseApiKey = best.fbCfg.apiKey;
+          cloudConfigUpdated = true;
+        }
+        if (best.gbUrl && state.authConfig.gradebookSyncUrl !== best.gbUrl) {
+          state.authConfig.gradebookSyncUrl = best.gbUrl;
+          cloudConfigUpdated = true;
+        }
+        if (best.dbPref && state.authConfig.dbProvider !== best.dbPref) {
+          state.authConfig.dbProvider = best.dbPref;
+          cloudConfigUpdated = true;
+        }
+        if (cloudConfigUpdated) {
+          saveState();
+          pushPendingSubmissionsToCloud();
+          syncStudentAiQuestionsFromFirebase();
+        }
+      }
       const count = mergeTeacherPackQuestions(best.list);
       const timeLabel = new Date().toLocaleTimeString('en-HK', {
         hour: '2-digit',
@@ -3897,21 +4662,98 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
   }
 
   function startStudentAutoSyncLoop() {
-    if (studentAutoSyncTimer) return;
-    studentAutoSyncTimer = setInterval(() => {
-      if (state.session?.role === 'teacher') return;
-      if (document.visibilityState === 'hidden' || navigator.onLine === false) return;
-      if (isExecutingPython) return;
-      loadTeacherPackFromServer(true);
-    }, 10000);
+    if (!studentAutoSyncTimer) {
+      studentAutoSyncTimer = setInterval(() => {
+        if (document.visibilityState === 'hidden' || navigator.onLine === false) return;
+        if (state.session?.role === 'teacher') {
+          if (state.role === 'teacher' && state.teacherTab === 'gradebook' && hasCloudDatabaseConfigured()) {
+            syncGradebookFromCloud(true);
+          }
+          return;
+        }
+        if (isExecutingPython) return;
+        loadTeacherPackFromServer(true);
+      }, 10000);
 
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        scheduleStudentPackSync(true);
-      }
-    });
-    window.addEventListener('focus', () => scheduleStudentPackSync(true));
-    window.addEventListener('online', () => scheduleStudentPackSync(false));
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          if (state.session?.role === 'teacher' && state.teacherTab === 'gradebook' && hasCloudDatabaseConfigured()) {
+            syncGradebookFromCloud(true);
+          } else {
+            scheduleStudentPackSync(true);
+          }
+        }
+      });
+      window.addEventListener('focus', () => {
+        if (state.session?.role === 'teacher' && state.teacherTab === 'gradebook' && hasCloudDatabaseConfigured()) {
+          syncGradebookFromCloud(true);
+        } else {
+          scheduleStudentPackSync(true);
+        }
+      });
+      window.addEventListener('online', () => {
+        pushPendingSubmissionsToCloud();
+        scheduleStudentPackSync(false);
+      });
+    }
+
+    if (tabSyncChannel && !teacherGbSyncTimer) {
+      teacherGbSyncTimer = true;
+      tabSyncChannel.onmessage = (ev) => {
+        if (ev.data?.type === 'gradebook_added' && ev.data.attempt) {
+          mergeGradebookEntries([ev.data.attempt], false);
+        }
+      };
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === STORAGE_KEY && ev.newValue) {
+          try {
+            const parsed = JSON.parse(ev.newValue);
+            if (Array.isArray(parsed?.gradebook) && parsed.gradebook.length > 0) {
+              mergeGradebookEntries(parsed.gradebook, false);
+            }
+          } catch {}
+        }
+      });
+    }
+  }
+
+  function updateAuthDbProviderPanels() {
+    const provider = el.authDbProvider?.value === 'apps_script' ? 'apps_script' : 'firebase';
+    el.authFirebasePanel?.classList.toggle('hidden', provider !== 'firebase');
+    el.authAppsScriptPanel?.classList.toggle('hidden', provider !== 'apps_script');
+  }
+
+  function openTeacherAuthModal(expandGuide = false) {
+    el.authNewPasscode.value = '';
+    el.authGoogleClientId.value = state.authConfig?.googleClientId || '';
+    el.authGithubRepo.value = state.authConfig?.githubRepo || DEFAULT_GITHUB_REPO;
+    el.authGithubToken.value = state.authConfig?.githubToken || '';
+    const provider = state.authConfig?.dbProvider === 'apps_script' ? 'apps_script' : 'firebase';
+    if (el.authDbProvider) el.authDbProvider.value = provider;
+    if (el.authFirebaseProjectId) {
+      el.authFirebaseProjectId.value =
+        state.authConfig?.firebaseProjectId || DEFAULT_FIREBASE_CONFIG.projectId || '';
+    }
+    if (el.authFirebaseApiKey) {
+      el.authFirebaseApiKey.value =
+        state.authConfig?.firebaseApiKey || DEFAULT_FIREBASE_CONFIG.apiKey || '';
+    }
+    if (el.authFirebaseTeacherEmail) {
+      el.authFirebaseTeacherEmail.value = state.authConfig?.firebaseTeacherEmail || '';
+    }
+    if (el.authFirebaseTeacherPassword) {
+      el.authFirebaseTeacherPassword.value = state.authConfig?.firebaseTeacherPassword || '';
+    }
+    if (el.authGradebookSyncUrl) el.authGradebookSyncUrl.value = getGradebookSyncUrl();
+    if (el.authGradebookKey) el.authGradebookKey.value = state.authConfig?.gradebookTeacherKey || '';
+    updateAuthDbProviderPanels();
+    if (el.firebaseGuideBox) {
+      el.firebaseGuideBox.classList.toggle('hidden', !(expandGuide && provider === 'firebase'));
+    }
+    if (el.appsScriptGuideBox) {
+      el.appsScriptGuideBox.classList.toggle('hidden', !(expandGuide && provider === 'apps_script'));
+    }
+    el.modalTeacherAuth.classList.remove('hidden');
   }
 
   async function publishTeacherPackToGitHub(silentIfNoToken = false) {
@@ -3920,11 +4762,7 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
 
     if (!token) {
       if (!silentIfNoToken) {
-        el.authNewPasscode.value = '';
-        el.authGoogleClientId.value = state.authConfig?.googleClientId || '';
-        el.authGithubRepo.value = repo;
-        el.authGithubToken.value = '';
-        el.modalTeacherAuth.classList.remove('hidden');
+        openTeacherAuthModal(false);
         showToast('Enter a GitHub Fine-Grained Token once to enable 1-click Live Publish to all students.', 'info');
       }
       return;
@@ -3959,16 +4797,21 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
     const allTeacher = getTeacherQuestions();
     const publishedTeacher = allTeacher.filter((q) => q.status === 'Published');
     const remainingDraftCount = allTeacher.length - publishedTeacher.length;
+    const activeBackend = getActiveCloudBackend();
+    const fbPublic = getFirebaseConfig();
     const payload = {
       version: 1,
       exportedAt: new Date().toISOString(),
+      gradebookProvider: activeBackend?.type || state.authConfig?.dbProvider || 'firebase',
+      firebaseConfig: fbPublic || { projectId: '', apiKey: '' },
+      gradebookSyncUrl: getGradebookSyncUrl(),
       questions: publishedTeacher
     };
     const jsonStr = JSON.stringify(payload, null, 2);
     const contentBase64 = btoa(unescape(encodeURIComponent(jsonStr)));
     const apiUrl = `https://api.github.com/repos/${repo}/contents/teacher-questions.json`;
 
-    if (el.btnPublishLive) {
+    if (!silentIfNoToken && el.btnPublishLive) {
       el.btnPublishLive.disabled = true;
     }
 
@@ -4038,9 +4881,14 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
 
   function exportTeacherPack() {
     const publishedTeacher = getTeacherQuestions().filter((q) => q.status === 'Published');
+    const activeBackend = getActiveCloudBackend();
+    const fbPublic = getFirebaseConfig();
     const payload = {
       version: 1,
       exportedAt: new Date().toISOString(),
+      gradebookProvider: activeBackend?.type || state.authConfig?.dbProvider || 'firebase',
+      firebaseConfig: fbPublic || { projectId: '', apiKey: '' },
+      gradebookSyncUrl: getGradebookSyncUrl(),
       questions: publishedTeacher
     };
     downloadFile(JSON.stringify(payload, null, 2), 'teacher-questions.json', 'application/json');
@@ -4145,7 +4993,14 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
         googleClientId: state.authConfig?.googleClientId || '',
         teacherPasscodeHash: '',
         githubRepo: state.authConfig?.githubRepo || DEFAULT_GITHUB_REPO,
-        githubToken: ''
+        githubToken: '',
+        dbProvider: state.authConfig?.dbProvider || 'firebase',
+        firebaseProjectId: state.authConfig?.firebaseProjectId || '',
+        firebaseApiKey: state.authConfig?.firebaseApiKey || '',
+        firebaseTeacherEmail: '',
+        firebaseTeacherPassword: '',
+        gradebookSyncUrl: state.authConfig?.gradebookSyncUrl || '',
+        gradebookTeacherKey: ''
       },
       exportedAt: new Date().toISOString()
     };
@@ -4362,6 +5217,12 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
         classNo: '',
         verifiedByGoogle: false
       };
+      if (!state.authConfig.firebaseTeacherPassword) {
+        state.authConfig.firebaseTeacherEmail = email;
+        state.authConfig.firebaseTeacherPassword = passcode;
+        state.authConfig.firebaseTeacherAutoCaptured = true;
+      }
+      firebaseAuthCache = { email: '', idToken: '', expiresAt: 0 };
       state.role = 'teacher';
       el.loginTeacherPasscode.value = '';
       saveState();
@@ -4600,12 +5461,31 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
     el.btnTeacherNewQ.addEventListener('click', createBlankQuestion);
     el.btnPublishLive?.addEventListener('click', () => publishTeacherPackToGitHub(false));
     el.btnPublishPack?.addEventListener('click', exportTeacherPack);
-    el.btnTeacherAuth?.addEventListener('click', () => {
-      el.authNewPasscode.value = '';
-      el.authGoogleClientId.value = state.authConfig?.googleClientId || '';
-      el.authGithubRepo.value = state.authConfig?.githubRepo || DEFAULT_GITHUB_REPO;
-      el.authGithubToken.value = state.authConfig?.githubToken || '';
-      el.modalTeacherAuth.classList.remove('hidden');
+    el.btnTeacherAuth?.addEventListener('click', () => openTeacherAuthModal(false));
+    el.btnOpenGbSetup?.addEventListener('click', () => openTeacherAuthModal(true));
+    el.btnSyncGradebook?.addEventListener('click', () => syncGradebookFromCloud(false));
+    el.authDbProvider?.addEventListener('change', updateAuthDbProviderPanels);
+    el.btnToggleFirebaseGuide?.addEventListener('click', () => {
+      el.firebaseGuideBox?.classList.toggle('hidden');
+    });
+    el.btnCopyFirebaseRules?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(FIREBASE_RULES_TEMPLATE);
+        showToast('Copied Firestore Security Rules to clipboard!', 'success');
+      } catch {
+        showToast('Could not access clipboard automatically.', 'warning');
+      }
+    });
+    el.btnToggleAppsScript?.addEventListener('click', () => {
+      el.appsScriptGuideBox?.classList.toggle('hidden');
+    });
+    el.btnCopyAppsScript?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(APPS_SCRIPT_TEMPLATE);
+        showToast('Copied Google Apps Script code to clipboard!', 'success');
+      } catch {
+        showToast('Could not access clipboard automatically.', 'warning');
+      }
     });
     el.btnCloseTeacherAuth?.addEventListener('click', () => el.modalTeacherAuth.classList.add('hidden'));
     el.btnCancelTeacherAuth?.addEventListener('click', () => el.modalTeacherAuth.classList.add('hidden'));
@@ -4615,26 +5495,60 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
       const clientId = el.authGoogleClientId.value.trim();
       const githubRepo = el.authGithubRepo.value.trim() || DEFAULT_GITHUB_REPO;
       const githubToken = el.authGithubToken.value.trim();
+      const dbProvider = el.authDbProvider?.value === 'apps_script' ? 'apps_script' : 'firebase';
+      const firebaseProjectId = (el.authFirebaseProjectId?.value || '').trim();
+      const firebaseApiKey = (el.authFirebaseApiKey?.value || '').trim();
+      const firebaseTeacherEmail = (el.authFirebaseTeacherEmail?.value || '').trim();
+      const firebaseTeacherPassword = el.authFirebaseTeacherPassword?.value || '';
+      const gbSyncUrl = (el.authGradebookSyncUrl?.value || '').trim();
+      const gbKey = (el.authGradebookKey?.value || '').trim();
       if (newPass) {
         state.authConfig.teacherPasscodeHash = await sha256Hex(newPass);
       }
       state.authConfig.googleClientId = clientId;
       state.authConfig.githubRepo = githubRepo;
       state.authConfig.githubToken = githubToken;
+      state.authConfig.dbProvider = dbProvider;
+      state.authConfig.firebaseProjectId = firebaseProjectId;
+      state.authConfig.firebaseApiKey = firebaseApiKey;
+      state.authConfig.firebaseTeacherEmail = firebaseTeacherEmail;
+      state.authConfig.firebaseTeacherPassword = firebaseTeacherPassword;
+      state.authConfig.firebaseTeacherAutoCaptured = false;
+      state.authConfig.gradebookSyncUrl = gbSyncUrl;
+      state.authConfig.gradebookTeacherKey = gbKey;
+      firebaseAuthCache = { email: '', idToken: '', expiresAt: 0 };
       saveState();
       el.modalTeacherAuth.classList.add('hidden');
-      showToast('Access & Live Sync settings saved.', 'success');
+      updateGradebookSyncBanner();
+      showToast('Access & Cloud Database settings saved.', 'success');
+      if (hasCloudDatabaseConfigured() && state.session?.role === 'teacher') {
+        syncGradebookFromCloud(false);
+        publishTeacherPackToGitHub(true);
+      }
     });
     el.teacherSearchQ.addEventListener('input', renderTeacherQuestionList);
 
-    el.gbFilterStudent.addEventListener('input', renderGradebookView);
+    el.gbFilterBigClass?.addEventListener('change', renderGradebookView);
+    el.gbFilterSmallClass?.addEventListener('change', renderGradebookView);
     el.gbFilterQuestion.addEventListener('change', renderGradebookView);
+    el.gbFilterScore?.addEventListener('change', renderGradebookView);
+    el.gbFilterStudent.addEventListener('input', renderGradebookView);
+    el.btnGbResetFilters?.addEventListener('click', () => {
+      if (el.gbFilterBigClass) el.gbFilterBigClass.value = 'ALL';
+      if (el.gbFilterSmallClass) el.gbFilterSmallClass.value = 'ALL';
+      el.gbFilterQuestion.value = 'ALL';
+      if (el.gbFilterScore) el.gbFilterScore.value = 'ALL';
+      el.gbFilterStudent.value = '';
+      renderGradebookView();
+    });
+    el.inputImportSubmissions?.addEventListener('change', importSubmissionsFromFile);
     el.btnExportCsv.addEventListener('click', exportGradebookCsv);
     el.btnClearGradebook.addEventListener('click', async () => {
       if (state.gradebook.length === 0) return;
+      const backend = getActiveCloudBackend();
       const ok = await showConfirm(
         'Clear Gradebook',
-        `Delete all ${state.gradebook.length} recorded student submission(s)? Questions will not be affected.`,
+        `Delete all ${state.gradebook.length} recorded student submission(s)${backend ? ' (and clear cloud database records)' : ''}? Questions will not be affected.`,
         'Clear Gradebook'
       );
       if (!ok) return;
@@ -4642,6 +5556,37 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
       saveState();
       updateTeacherBadges();
       renderGradebookView();
+      if (backend?.type === 'firebase') {
+        try {
+          const headers = await firebaseHeaders(backend.apiKey, true);
+          const listResp = await fetch(
+            `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(backend.projectId)}/databases/(default)/documents/submissions?pageSize=300&key=${encodeURIComponent(backend.apiKey)}`,
+            { headers }
+          );
+          if (listResp.ok) {
+            const listData = await listResp.json();
+            const docNames = (listData.documents || []).map((d) => d.name).filter(Boolean);
+            for (let i = 0; i < docNames.length; i += 500) {
+              const writes = docNames.slice(i, i + 500).map((name) => ({ delete: name }));
+              await fetch(
+                `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(backend.projectId)}/databases/(default)/documents:batchWrite?key=${encodeURIComponent(backend.apiKey)}`,
+                { method: 'POST', headers, body: JSON.stringify({ writes }) }
+              );
+            }
+          }
+        } catch {}
+      } else if (backend?.type === 'apps_script') {
+        try {
+          await fetch(backend.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'clear',
+              key: (state.authConfig?.gradebookTeacherKey || '').trim()
+            })
+          });
+        } catch {}
+      }
       showToast('Gradebook cleared.', 'info');
     });
 
@@ -4671,6 +5616,7 @@ def _hkdse_interactive_step(code_str, inputs_list, timeout_sec=3.0):
     applySessionUI();
     initPyodideRuntime();
     loadTeacherPackFromServer(true);
+    pushPendingSubmissionsToCloud();
     startStudentAutoSyncLoop();
     registerOfflineServiceWorker();
   }
