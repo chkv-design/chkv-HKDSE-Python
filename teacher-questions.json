@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exportedAt": "2026-12-21T01:34:41.264Z",
+  "exportedAt": "2026-12-21T01:36:21.418Z",
   "questions": [
     {
       "id": "starter-1-list-stats",
@@ -181,6 +181,48 @@
           "is_hidden": true
         }
       ]
+    },
+    {
+      "id": "ai-mxwlt8yw-tdhw5",
+      "title": "Score Analysis System",
+      "topic": "Combined",
+      "status": "Published",
+      "isStarter": false,
+      "description": "A form teacher enters test scores for a subject one by one. Input stops when -1 is entered (sentinel). Scores are stored in a 1D list. The program then calculates the average score (2 decimal places), counts how many students scored above the average, and outputs the corresponding letter grade based on the average (A: >=80, B: >=70, C: >=60, D: >=50, F: <50). Uses sentinel-controlled while loop, for loops for iteration, and if/elif/else with logical operators.",
+      "input_spec": "A sequence of integers, one per line, terminated by -1. Each integer represents a valid test score between 0 and 100.",
+      "output_spec": "Three lines: (1) average score rounded to 2 decimal places, (2) number of students with scores strictly above the average, (3) letter grade of the average.",
+      "sample_input": "80\n90\n70\n-1",
+      "sample_output": "80.00\n1\nA",
+      "starter_code": "scores = []\nn = 0\nwhile True:\n    s = input()\n    if s == \"-1\":\n        break\n    # TODO: convert to int, validate range 0-100, append to scores, increment n\n# TODO: calculate average, count above-average students, determine grade, print results",
+      "solution_code": "scores = []\nn = 0\nwhile True:\n    s = input()\n    if s == \"-1\":\n        break\n    score = int(s)\n    if score >= 0 and score <= 100:\n        scores.append(score)\n        n += 1\nif n > 0:\n    total = 0\n    for s in scores:\n        total += s\n    avg = total / n\nelse:\n    avg = 0\nabove = 0\nfor s in scores:\n    if s > avg:\n        above += 1\nif avg >= 80:\n    grade = \"A\"\nelif avg >= 70:\n    grade = \"B\"\nelif avg >= 60:\n    grade = \"C\"\nelif avg >= 50:\n    grade = \"D\"\nelse:\n    grade = \"F\"\nprint(f\"{avg:.2f}\")\nprint(above)\nprint(grade)",
+      "test_cases": [
+        {
+          "input": "80\n90\n70\n-1",
+          "expected_output": "80.00\n1\nA",
+          "is_hidden": false
+        },
+        {
+          "input": "50\n60\n70\n-1",
+          "expected_output": "60.00\n1\nC",
+          "is_hidden": false
+        },
+        {
+          "input": "30\n30\n30\n-1",
+          "expected_output": "30.00\n0\nF",
+          "is_hidden": false
+        },
+        {
+          "input": "100\n100\n-1",
+          "expected_output": "100.00\n0\nA",
+          "is_hidden": false
+        },
+        {
+          "input": "0\n50\n100\n-1",
+          "expected_output": "50.00\n1\nD",
+          "is_hidden": false
+        }
+      ],
+      "source": "ai_teacher"
     }
   ]
 }
